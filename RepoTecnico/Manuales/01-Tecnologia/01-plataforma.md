@@ -1,5 +1,5 @@
 # Plataforma GGTO — Visión general y arquitectura
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 > Manual técnico de la plataforma **GGTO** (Sistema de administración de reportes de avería y
 > construcción de puntos ópticos) de **CANTV C.A., Central Francisco Salias (Área 4)**.
@@ -204,21 +204,26 @@ abre una `Session` y la cierra en el bloque `finally` (`app/core/db.py:43-49`).
 | `DB_SSLMODE` | `prefer` | `app/core/config.py:23` |
 | `DB_SCHEMA` | vacío (esquema por defecto) | `app/core/config.py:25` |
 
-El DDL local inspeccionado consta de **41 tablas** (35 tras la verificación inicial registrada en
-`RepoTecnico/entornos_globales.md:303`, más `cuadrilla_sector_dia` del ciclo D-66). El detalle de las entidades corresponde a los
-manuales `05-Diccionario-de-Datos/01-entidades.md` y `06-Diagrama-Relacional/01-diagrama-er.md`.
+El DDL local (`RepoTecnico/db/schema.sql`) contiene **50 sentencias `CREATE TABLE IF NOT EXISTS`**
+(verificado 27/11/2026; desde la verificación inicial de 35 tablas se añadieron, entre otras,
+`cuadrilla_sector_dia` del ciclo D-66, `RepoTecnico/db/schema.sql:526`, y las tablas del asistente y
+del grupo de Telegram, `RepoTecnico/db/schema.sql:1310-1396`). La base en producción informa
+**51 tablas** en `/ready` (verificado en vivo 02/12/2026). El detalle de las entidades corresponde a
+los manuales `05-Diccionario-de-Datos/01-entidades.md` y `06-Diagrama-Relacional/01-diagrama-er.md`.
 
-El estado de la base en producción es el siguiente (`RepoTecnico/entornos_globales.md:291-309`):
+El estado actual de la base en producción es el siguiente:
 
-| Comprobación | Resultado |
-|---|---|
-| Instancia | `ggto-prod-txblvento2:europe-west1:ggto-db` (PostgreSQL 15.18) |
-| Base | `ggtov2` |
-| Extensiones | `pgcrypto 1.3`, `pg_trgm 1.6` |
-| RLS | `caso` y `despacho` con `relrowsecurity` y `relforcerowsecurity`; 2 políticas |
-| Triggers `actualizado_en` | 14 |
-| Índices trigram | 2 (`caso.direccion`, `sector_direccion.patron`) |
-| Semillas | 3 roles, 1 central, 1 cuadrilla, 9 métodos, 13 parámetros, 0 causas |
+| Comprobación | Resultado | Referencia |
+|---|---|---|
+| Instancia de datos | PostgreSQL 16.15 de `vm-databases` (`10.140.0.2:5432`), vía conector VPC `ggto-connector` | `RepoTecnico/estado_proyecto.md:13` |
+| Base / usuario | `ggtov2` / `ggtov2_app` | `RepoTecnico/estado_proyecto.md:13` |
+| Tablas informadas por `/ready` | 51 | Verificado en vivo 27/11/2026 |
+| Cloud SQL `ggto-db` | Queda como respaldo | `RepoTecnico/estado_proyecto.md:7,13` |
+
+La comprobación histórica de 2026-09 (`ggto-prod-txblvento2:europe-west1:ggto-db`, PostgreSQL 15.18,
+35 tablas, `pgcrypto 1.3`, `pg_trgm 1.6`, RLS en `caso`/`despacho`, 14 triggers `actualizado_en`, 2
+índices trigram y las semillas originales) está registrada en
+`RepoTecnico/entornos_globales.md:291-309` y **ya no describe el despliegue vigente**.
 
 ### Canales externos (Telegram, correo SMTP, MCP)
 
@@ -233,13 +238,18 @@ La capa de canales se materializa en `app/services/notificaciones.py` (composici
 expone como `POST /api/v1/mcp` (`app/api/routes_alertas.py:346`), que implementa un servidor
 JSON-RPC.
 
-Es importante no prometer un funcionamiento que no está habilitado: **Telegram y el correo aún no
-tienen credenciales en producción**, por lo que los envíos quedan en estado **PENDIENTE** dentro de
-la bandeja y adoptan el patrón *outbox*. La decisión D-52 lo registra expresamente al describir el
-cierre del ciclo 5 (`RepoTecnico/estado_proyecto.md:123`, *«queda `PENDIENTE` sin credenciales, que
-llegan en el Ciclo 9»*) y la D-61 lo confirma sobre datos reales
-(`RepoTecnico/estado_proyecto.md:125`, *«Telegram y correo siguen sin credenciales
-(`canales_configurados=false`)»*).
+Es importante distinguir dos planos. En la **API `ggto-web`**, los envíos siguen el patrón *outbox*
+y permanecen en **PENDIENTE** mientras el canal no tenga credenciales: la decisión D-52 lo registra
+al describir el ciclo 5 (`RepoTecnico/estado_proyecto.md:158`, *«queda `PENDIENTE` sin credenciales,
+que llegan en el Ciclo 9»*) y la D-61 lo confirma sobre datos reales
+(`:160`, *«Telegram y correo siguen sin credenciales (`canales_configurados=false`)»*). En el
+**asistente `asistente-ggto`**, aplicación aparte desplegada en `vm-preview`, las credenciales de
+Telegram **sí están vigentes desde 2026-11-27**: el bot `@GGTOv2Testbot` usa los secretos de Secret
+Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`
+(`RepoTecnico/estado_proyecto.md:9`, `asistente-ggto/DESPLIEGUE.md:87`), y el webhook
+`https://vm-preview.tailb951ba.ts.net/telegram` responde con fail-closed (403 sin `secret_token`)
+y `pending_update_count=0` (`asistente-ggto/DESPLIEGUE.md:121-130`). El correo SMTP de la API sigue
+sin credenciales.
 
 Los parámetros que gobiernan los canales y la detección de fallas viven en la tabla
 `configuracion` como JSONB, no en el entorno (`RepoTecnico/entornos_globales.md:187-206`):
@@ -262,8 +272,14 @@ duplica; se ejecuta tras cada ingesta y bajo demanda con `POST /api/v1/fallas-ma
 
 Los **nombres** de los secretos previstos en Secret Manager se listan en la configuración de
 entornos (`RepoTecnico/entornos_globales.md:165-176`): `SECRET_KEY`, `DB_PASSWORD`,
-`TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_PASSWORD` y `MCP_API_KEY`. Sus **valores** no se
-documentan aquí ni en ningún manual del repositorio.
+`TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_PASSWORD` y `MCP_API_KEY`. En el despliegue vigente se
+usan, en `ggto-prod-txblvento2`, `ggto-secret-key`, `ggtov2-db-password` y
+`ggto-mantenimiento-token` (`RepoTecnico/estado_proyecto.md:13`), y, en
+`plataforma-txbarlovento`, `ggto-telegram-bot-token`, `ggto-telegram-webhook-secret`,
+`openrouter-key-2` y `opcode-gateway-api-key` para el asistente
+(`RepoTecnico/estado_proyecto.md:9`, `asistente-ggto/DESPLIEGUE.md:15-20,50-56`). Sus **valores**
+no se documentan aquí ni en ningún manual del repositorio: el archivo del asistente es root-only
+(`/etc/secure/asistente-ggto.env`, 0400, `asistente-ggto/DESPLIEGUE.md:3-7`).
 
 ## Flujo de una operacion tipica (peticion -> middleware -> router -> servicio -> BD)
 
@@ -351,8 +367,8 @@ habilitada (`RepoTecnico/entornos_globales.md:311-314`).
 | URL principal | `https://ggto-web-695669822281.europe-west1.run.app` | `RepoTecnico/entornos_globales.md:319` |
 | URL alternativa | `https://ggto-web-m33mjctj4a-ew.a.run.app` | `RepoTecnico/entornos_globales.md:319` |
 | SA de ejecución | `ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com` | `RepoTecnico/entornos_globales.md:322` |
-| Imagen (última documentada) | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v14` | `RepoTecnico/estado_proyecto.md:124` |
-| Revisión (última documentada) | `ggto-web-00014-zqx` | `RepoTecnico/estado_proyecto.md:124` |
+| Imagen vigente | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` | Verificado en vivo 27/11/2026 con `gcloud run services describe` |
+| Revisión vigente | `ggto-web-00021-7gp` | Verificado en vivo 27/11/2026 |
 
 La cuenta de servicio tiene los roles `cloudsql.client` y `secretmanager.secretAccessor` sobre los
 secretos `ggtov2-db-password` y `ggto-secret-key` (`RepoTecnico/entornos_globales.md:322`). La
@@ -375,12 +391,16 @@ cualquier otra debe considerarse **pendiente de confirmar** en el momento de la 
 | `ggto-web-00008-vr5` | `v8` | Ciclo 6 — especiales y agenda |
 | `ggto-web-00009-fvc` | `v9` | Ciclo 7 — MONITOREO y REPORTES |
 | `ggto-web-00014-zqx` | `v14` | Ciclo 9 — ALERTAS, Telegram y MCP |
+| `ggto-web-00021-7gp` | `v111` | 02/12/2026 — entrega vigente (APK `1.15.26+51`); verificado en vivo con `gcloud run services describe` |
+| (revisión previa) | `v108` | 27/11/2026 — asistente en grupo `GGTOv3-PDE`: `GET /api/v1/asistente/grupos` y `/grupos/{id}/miembros`, turnos `TELEGRAM_GRUPO` (`asistente-ggto/DESPLIEGUE.md:139`) |
 
 > Nota: entre la imagen `v9` y la `v14` el historial documentado incluye hitos intermedios (por
 > ejemplo, la revisión `ggto-web-00012-lbl`/imagen `v12` del rediseño de navegación D-57, con
 > `ggto-web-00013-9pf`/`v13` como revisión siguiente en `RepoTecnico/entornos_globales.md:320`).
-> La revisión vigente en el momento de leer este manual es **pendiente de confirmar** contra
-> `gcloud run services describe ggto-web`.
+> La imagen `v108` del despliegue del grupo está documentada en
+> `asistente-ggto/DESPLIEGUE.md:139` y `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:8`, pero la
+> última entrega verificada en vivo es `v111` (revisión `ggto-web-00021-7gp`), comprobada con
+> `gcloud run services describe ggto-web --project ggto-prod-txblvento2 --region europe-west1`.
 
 Los *scripts* de aprovisionamiento viven en `RepoTecnico/scripts/` y se ejecutan en orden del `00` al
 `10`, con `provision_all.sh` como orquestador y `lib_gcp.sh` como biblioteca común. La tabla de
@@ -389,34 +409,34 @@ scripts documentada incluye `07_cloudrun_web.sh` para el servicio Cloud Run y
 (`RepoTecnico/entornos_globales.md:111-126`). El manual `04-Despliegue/03-scripts-gcp.md` desarrolla
 esta materia.
 
-### Cloud SQL compartida vm-databases
+### Base viva en vm-databases; Cloud SQL `ggto-db` como respaldo
 
-La base de datos del sistema vive en una instancia **compartida** con otro producto, TrueKeate. La
-instancia es `ggto-prod-txblvento2:europe-west1:ggto-db`, con PostgreSQL 15.18, base
-`ggtov2` y usuario `ggtov2_app` (`RepoTecnico/entornos_globales.md:293-295`).
-
-La conexión que usa la aplicación en Cloud Run se declara así
-(`RepoTecnico/entornos_globales.md:373-380`):
+La base operativa no está en la instancia `ggto-db`: es la base `ggtov2` de PostgreSQL 16.15 en la
+VM `vm-databases` (`10.140.0.2:5432`), alcanzada desde Cloud Run por el conector VPC
+`ggto-connector`; la instancia Cloud SQL `ggto-db` del proyecto queda como respaldo
+(`RepoTecnico/estado_proyecto.md:7,13`). Esto explica que `DB_HOST` sea una IP privada TCP y no un
+socket `/cloudsql/...` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:7-8,28-32`).
 
 ```dotenv
-DB_HOST=/cloudsql/ggto-prod-txblvento2:europe-west1:ggto-db
+DB_HOST=10.140.0.2
 DB_PORT=5432
 DB_NAME=ggtov2
 DB_USER=ggtov2_app
+DB_SSLMODE=disable
 DB_PASSWORD=<Secret Manager: ggto-prod-txblvento2/ggtov2-db-password>
-DB_SSLMODE=require
 ```
 
-La instancia se monta en Cloud Run con el modificador
-`--add-cloudsql-instances=ggto-prod-txblvento2:europe-west1:ggto-db`
-(`RepoTecnico/entornos_globales.md:382-384`). La forma del `DB_HOST` —una ruta Unix— es precisamente
-la que `build_url()` detecta para construir la URL sin host ni puerto (`app/core/db.py:26-29`), de
-modo que la configuración documentada y el código están alineados.
+El conector VPC sustituye al montaje del socket: el script de despliegue fija `VPC_CONNECTOR` y
+mantiene `ggto-db` como instancia de respaldo (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:28-32`),
+y el estado verificado registra SSL desactivado en el tramo (`RepoTecnico/estado_proyecto.md:13`).
+El código admite ambos modos: `build_url()` detecta un `DB_HOST` que empieza por `/` y omite el
+puerto (`app/core/db.py:26-29`), pero ese modo corresponde al diseño histórico documentado en
+`RepoTecnico/entornos_globales.md:373-384`, no al despliegue vigente.
 
 Para el modo de pruebas, `DB_SCHEMA` añade `search_path` y permite usar esquemas aislados
 (`app/core/db.py:33-36`). Los esquemas empleados son `ggto_test` (pytest) y `ggto_e2e` (Playwright),
 manteniendo `public` para resolver las extensiones. Nunca se apunta a producción en pruebas
-(`RepoTecnico/estado_proyecto.md:126`).
+(`RepoTecnico/pruebas/plan_pruebas.md:9`).
 
 ### Pendientes y riesgos (D-26, acceso publico con PII)
 
@@ -445,7 +465,8 @@ IAP o invocación autenticada, y evaluar el traslado a una instancia con respald
 | D-26 | Sin backups/PITR ni SSL obligatorio en la instancia compartida | Aceptado, dueño Dirección | Migrar a `ggtov2-pg` al desbloquear facturación |
 | Acceso público | `allUsers` sobre `ggto-web` con PII real (42 casos) | Abierto | IAP o invocación autenticada; restringir antes de producción |
 | Facturación `ggtov2` | `billingEnabled: false`, sin APIs de despliegue | Bloqueado | Liberar cupo y migrar el servicio |
-| Credenciales de canales | Telegram y correo sin credenciales | Operativo diferido | Cargar secretos y procesar el *outbox* |
+| Credenciales de canales | Bot del asistente con token/secret vigentes (27/11/2026, `asistente-ggto/DESPLIEGUE.md:109-130`); correo SMTP y canales de la API pendientes | Parcial | Procesar el *outbox*; cargar SMTP y claves de la API |
+| Superficie del asistente | Webhook `https://vm-preview.tailb951ba.ts.net/telegram` expuesto con Funnel solo en `/telegram`, fail-closed (`asistente-ggto/DESPLIEGUE.md:66-95`) | Activo, 0 pendientes | Mantener `secret_token` y restringir el panel |
 | Contrato de interfaz | `interfaz_csv_origen.md` sin firma | Pendiente CANTV | Firma de la D-41 |
 
 Las decisiones relacionadas pueden consultarse en `RepoTecnico/estado_proyecto.md:90,92,107,121`.

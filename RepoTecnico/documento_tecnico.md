@@ -162,7 +162,7 @@ verificado en código:
 |---|---|
 | Proyecto GCP | `ggto-prod-txblvento2` (nº 695669822281) |
 | URL web/API | `https://ggto-web-695669822281.europe-west1.run.app` (alias `ggto-web-depapaeivq-ew.a.run.app`) |
-| Cloud Run | `ggto-web` (europe-west1), imagen `ggto-web:v106`, revisión `ggto-web-00016-k2k` al 100 % |
+| Cloud Run | `ggto-web` (europe-west1), imagen `ggto-web:v111`, revisión `ggto-web-00021-7gp` al 100 % |
 | Base de datos | PostgreSQL **16.15** en la VM `vm-databases` (`10.140.0.2:5432`, proyecto `plataforma-txbarlovento`), BD `ggtov2`, usuario `ggtov2_app` |
 | Conexión | VPC connector `ggto-connector` (red `ggto-vpc`, egress `private-ranges-only`); Cloud SQL `ggto-db` de `ggto-prod-txblvento2` queda como respaldo |
 | Secretos | Secret Manager (RS-2: nada en repo ni en claro; REF-SEC-26 vía `gcloud`): `ggto-secret-key`, `ggtov2-db-password`, `ggto-mantenimiento-token` |

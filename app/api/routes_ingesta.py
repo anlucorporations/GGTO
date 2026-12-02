@@ -19,7 +19,7 @@ from ..schemas.ingesta import (
     ResumenIngesta,
     SectorizacionPendientesOut,
 )
-from ..services import cuadrilla0, fallas, pagos
+from ..services import cuadrilla0, fallas, pagos, resolucion
 from ..services.consultas import cargar_config, cargar_patrones, resolver_central
 from ..services.ingesta import (
     CAMPOS_DESTINO,
@@ -46,18 +46,34 @@ MAX_AVISOS_DETALLE = 500
 # --------------------------------------------------------------------------- #
 # Apoyo
 # --------------------------------------------------------------------------- #
-def _existentes(db: Session, ids: list[str]) -> set[str]:
-    encontrados: set[str] = set()
+def _existentes(db: Session, ids: list[str], id_central: int) -> dict[str, str]:
+    """`id_averia` → `estado_actual` de los casos ya cargados de esa central.
+
+    El estado hace falta para distinguir un duplicado ya cerrado (que el archivo
+    diario devuelve a PENDIENTE) de uno simplemente repetido.
+    """
+    encontrados: dict[str, str] = {}
     for i in range(0, len(ids), TAMANO_LOTE_CONSULTA):
         trozo = ids[i : i + TAMANO_LOTE_CONSULTA]
-        filas = db.execute(select(Caso.id_averia).where(Caso.id_averia.in_(trozo))).scalars().all()
-        encontrados.update(filas)
+        filas = db.execute(
+            select(Caso.id_averia, Caso.estado_actual).where(
+                Caso.id_averia.in_(trozo), Caso.id_central == id_central
+            )
+        ).all()
+        encontrados.update({id_averia: estado for id_averia, estado in filas})
     return encontrados
 
 
 def _analizar(
     db: Session, contenido: bytes, id_central: int | None
-) -> tuple[dict[str, Any], list[dict[str, Any]], Central, list[Patron], dict[str, Any]]:
+) -> tuple[
+    dict[str, Any],
+    list[dict[str, Any]],
+    Central,
+    list[Patron],
+    dict[str, Any],
+    list[str],
+]:
     config = cargar_config(db)
     central = resolver_central(db, id_central, config)
     patrones = cargar_patrones(db, central.id_central)
@@ -76,8 +92,14 @@ def _analizar(
         vistos.add(id_averia)
         nuevas.append(fila)
 
-    existentes = _existentes(db, [f["id_averia"] for f in nuevas])
+    existentes = _existentes(db, [f["id_averia"] for f in nuevas], central.id_central)
     candidatas = [f for f in nuevas if f["id_averia"] not in existentes]
+    # Un id_averia que ya está CERRADO en la BD y vuelve en el archivo diario no
+    # se inserta de nuevo: se reactiva y se anota el motivo en su bitácora.
+    reactivables = [
+        f["id_averia"] for f in nuevas
+        if existentes.get(f["id_averia"]) == "CERRADO"
+    ]
     duplicadas = len(nuevas) - len(candidatas) + repetidos_archivo
 
     resumen: dict[str, Any] = {
@@ -86,6 +108,7 @@ def _analizar(
         "filas_central": len(del_central),
         "casos_nuevos": len(candidatas),
         "casos_duplicados": duplicadas,
+        "casos_reactivados": len(reactivables),
         "casos_descartados": len(filas) - len(del_central),
         "sectorizados": 0,
         "sin_sector": 0,
@@ -95,6 +118,12 @@ def _analizar(
         "avisos": avisos,
         "ejemplos": [],
     }
+
+    if reactivables:
+        resumen["avisos"].append(
+            f"{len(reactivables)} caso(s) cerrado(s) devuelto(s) a PENDIENTE "
+            "(devuelto por SACAS)"
+        )
 
     # D-89 (RF-45/RF-46/RF-56): clasificación de los números de cada fila.
     patron = pagos.compilar_patron(config)
@@ -162,7 +191,7 @@ def _analizar(
         }
         for f in candidatas[:10]
     ]
-    return resumen, candidatas, central, patrones, config
+    return resumen, candidatas, central, patrones, config, reactivables
 
 
 # --------------------------------------------------------------------------- #
@@ -178,7 +207,9 @@ async def preview(
     contenido = await archivo.read()
     if not encabezado_valido(contenido):
         raise HTTPException(status_code=422, detail=_detalle_encabezado(contenido))
-    resumen, _cand, _central, _patrones, _config = _analizar(db, contenido, id_central)
+    resumen, _cand, _central, _patrones, _config, _reactivables = _analizar(
+        db, contenido, id_central
+    )
     resumen["archivo"] = archivo.filename or "sin-nombre"
     return ResumenIngesta(
         **{k: v for k, v in resumen.items() if k not in ("ejemplos", "avisos_detalle")},
@@ -232,7 +263,9 @@ async def cargar(
         )
         raise HTTPException(status_code=422, detail=detalle)
 
-    resumen, candidatas, central, _patrones, _config = _analizar(db, contenido, id_central)
+    resumen, candidatas, central, _patrones, _config, reactivables = _analizar(
+        db, contenido, id_central
+    )
     resumen["archivo"] = nombre
 
     lote = IngestaLote(
@@ -250,6 +283,23 @@ async def cargar(
     )
     db.add(lote)
     db.flush()
+
+    # Los id_averia que ya estaban CERRADO vuelven al despacho: se reactivan por
+    # el camino único de estados (D-120) para que quede su renglón en
+    # `caso_estado_hist` con el motivo «devuelto por SACAS» (RNF-12).
+    if reactivables:
+        por_averia = {
+            caso.id_averia: caso
+            for caso in db.scalars(
+                select(Caso).where(Caso.id_averia.in_(reactivables))
+            ).all()
+        }
+        for id_averia in reactivables:
+            caso = por_averia.get(id_averia)
+            if caso is not None and caso.estado_actual == "CERRADO":
+                resolucion.registrar_estado(
+                    db, caso, "PENDIENTE", "devuelto por SACAS", usuario.p00
+                )
 
     cache_pagos: dict[str, int] = {}
     for fila in candidatas:

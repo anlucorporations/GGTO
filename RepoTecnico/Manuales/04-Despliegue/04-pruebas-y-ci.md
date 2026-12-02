@@ -1,5 +1,5 @@
 # Manual de pruebas y CI — GGTO (CANTV, Central Francisco Salias / Área 4)
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 Este manual describe la estrategia de pruebas de la plataforma **GGTO**, los entornos aislados que
 usa, la estructura y el inventario de la batería de `pytest` y de las pruebas E2E de navegador, los
@@ -439,6 +439,24 @@ desechable):
 | `mypy app` | 0 hallazgos en 126 archivos |
 | Web (`npm run build`) | `tsc` + `vite build` sin errores |
 | APK (`flutter analyze` / `flutter test`) | 0 issues / **274 pruebas** |
+
+### Verificación vigente (27/11/2026)
+
+Además de la línea base histórica, el despliegue actual quedó verificado con las pruebas del motor
+del asistente y la entrega de la APK:
+
+| Comprobación | Resultado | Referencia |
+|---|---|---|
+| `node --test asistente-ggto/test/*.test.js` | **49/49** (44/44 antes del grupo; 5 nuevas de grupo, con rechazo de PII en respuestas y vistas previas) | `asistente-ggto/DESPLIEGUE.md:130,151-152` |
+| Webhook `POST /telegram` | 403 sin `secret_token`, 200 con cabecera válida; `getWebhookInfo` con `pending_update_count=0` | `asistente-ggto/DESPLIEGUE.md:121-130` |
+| Grupo `GGTOv3-PDE` | `from.id=8589760242` → P00 `155541` (SUPERVISOR); turnos `15/16` con `canal=TELEGRAM_GRUPO`; un `from.id` no dado de alta se rechaza sin invocar al LLM | `asistente-ggto/DESPLIEGUE.md:145-152` |
+| API desplegada | Imagen `ggto-web:v111`, revisión `ggto-web-00021-7gp`, `/ready` con **51 tablas** y PostgreSQL 16.15 | Verificado en vivo 27/11/2026 con `gcloud run services describe` y `GET /ready` |
+| APK servida | **`1.15.26+51`**, **25 346 466 bytes**, SHA-256 `06a15dd2045b52d642446b313a8cdc8ba49d3a6a8d4fd5b35e5258a23188e0eb` | `app/web/public/apk/apk.json:5-9`; verificado en `GET /apk/apk.json` 27/11/2026 |
+
+Estado de los ciclos F3-TG: **2 y 3** implementados, probados y desplegados; **F3-TG-4 parcial**
+(`/confirmar` con pendiente en memoria, TTL 10 min, sin persistencia en
+`asistente_pending_confirm`); **F3-TG-5/6/7 pendientes**
+(`RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:7-11,60-109`).
 
 ### Comparación con lo previsto
 

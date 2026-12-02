@@ -1,5 +1,5 @@
 # Diccionario de Datos — Entidades de la base GGTO
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. El inventario histórico se conserva más abajo y se amplía con las 4 tablas de F3-TG-1 (sección «Asistente (v2 — grupo de Telegram)»). **Salvo esa sección, el resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 | Dato | Valor |
 |---|---|
@@ -7,7 +7,7 @@
 | Cliente | CANTV C.A. — Central Francisco Salias (Área 4) |
 | Motor | PostgreSQL 15 (instancia compartida `ggto-prod-txblvento2:europe-west1:ggto-db`) |
 | Base | `ggtov2` · usuario de aplicación `ggtov2_app` |
-| DDL de referencia | `RepoTecnico/db/schema.sql` (**41 tablas locales**) |
+| DDL de referencia | `RepoTecnico/db/schema.sql` (**41 tablas del baseline documentado + 4 tablas de F3-TG-1**: `asistente_grupo`, `asistente_grupo_miembro`, `asistente_pending_confirm`, `asistente_evento_tipo` — `RepoTecnico/db/schema.sql:1346,1359,1371,1395`) |
 | Mapeo ORM | `app/models/*.py` (SQLAlchemy 2.x declarativo) |
 | Diccionario de origen | `RepoTecnico/diccionario_datos.md` (Borrador v0.2, «sujeto a validación») |
 | Esquema de pruebas | `DB_SCHEMA` añade `options=-csearch_path=<esquema>,public` (`app/core/db.py:33-36`) |
@@ -20,11 +20,17 @@
 
 ## Visión general
 
-### Las 41 tablas del esquema
+### Las 41 tablas del baseline y las 4 tablas nuevas de F3-TG-1
 
-El DDL contiene **41 sentencias `CREATE TABLE`** (conteo directo sobre
-`RepoTecnico/db/schema.sql`, revisado en el cierre de **D-89…D-94**). Se agrupan
-en ocho dominios funcionales.
+El baseline documentado contiene **41 sentencias `CREATE TABLE`** (conteo
+directo sobre `RepoTecnico/db/schema.sql`, revisado en el cierre de
+**D-89…D-94**). F3-TG-1 añade cuatro tablas al final del DDL
+(`RepoTecnico/db/schema.sql:1343-1403`), con lo que el inventario de este
+diccionario pasa a **45**. El DDL vigente incluye además tablas de ciclos
+posteriores no detalladas en este inventario (`estado_transicion`,
+`falla_masiva_caso`, `despacho_metrica_diaria`, `asistente_sesion` y
+`asistente_remitente` — `RepoTecnico/db/schema.sql:102,1139,1211,1310,1328`).
+Las tablas documentadas se agrupan en ocho dominios funcionales.
 
 | Dominio | Tablas | Nº |
 |---|---|---|
@@ -36,7 +42,18 @@ en ocho dominios funcionales.
 | Insumos (v2) | `insumo`, `orden_material`, `orden_material_detalle`, `inventario_movimiento` | 4 |
 | Notificaciones | `notificacion` | 1 |
 | Mensajería y sincronización | `sync_log`, `sync_check`, `mensaje`, `mensaje_destino` | 4 |
-| **Total** | | **41** |
+| Asistente (v2, F3-TG-1) | `asistente_grupo`, `asistente_grupo_miembro`, `asistente_pending_confirm`, `asistente_evento_tipo` | 4 |
+| **Total documentado** | | **45** (41 + 4) |
+
+> **Cambios de F3-TG-1 en el esquema.** Las cuatro tablas de asistente en grupo
+> se crean con `CREATE TABLE IF NOT EXISTS` y se siembran de forma idempotente
+> (`RepoTecnico/db/schema.sql:1346-1408`; migración
+> `scripts/migrar_tg_grupo.py:40-106`). La migración es **simulación por
+> defecto**, escribe solo con `--aplicar` (y confirmación o `--si`), en una sola
+> transacción, y deja constancia en
+> `RepoTecnico/BaseOperaciones/migracion_tg_grupo.log`
+> (`scripts/migrar_tg_grupo.py:15-26,123-179`). Se documentan en la sección
+> **Entidades por dominio → Asistente (v2 — grupo de Telegram)**.
 
 > **Cambios de D-89…D-94 en el esquema.** `identificador_pago` es la tabla nueva
 > del incremento D-89 (`RepoTecnico/db/schema.sql:292-304`); `caso` suma
@@ -98,9 +115,13 @@ Notas de tipado verificadas:
 - `dispositivo_seguridad.palabras_hash` es `jsonb` con `DEFAULT '[]'`
   (`RepoTecnico/db/schema.sql:565`); el modelo lo expone como `list`
   (`app/models/entities.py:92`).
-- El ORM mapea **36 de las 41 tablas**. Las cinco tablas sin clase declarativa son
-  `incidente`, `insumo`, `inventario_movimiento`, `orden_material_detalle` y `sincronizacion`
-  (ver **Fuentes → Cobertura del ORM**).
+- El ORM mapea **36 de las 41 tablas del baseline**. Las cinco tablas sin clase
+  declarativa son `incidente`, `insumo`, `inventario_movimiento`,
+  `orden_material_detalle` y `sincronizacion` (ver **Fuentes → Cobertura del
+  ORM**). F3-TG-1 añade modelos para `asistente_sesion`, `asistente_remitente`,
+  `asistente_grupo` y `asistente_grupo_miembro`
+  (`app/models/asistente_entities.py:19-99`); `asistente_pending_confirm` y
+  `asistente_evento_tipo` siguen **sin clase ORM**.
 
 ### Campos de auditoría (creado_en, actualizado_en)
 
@@ -935,6 +956,133 @@ parámetro `outbox.max_intentos` (`RepoTecnico/db/schema.sql:809`). En producci�
 Telegram y correo **aún no tienen credenciales**: las notificaciones quedan en
 estado `PENDIENTE` (hoja de hechos de verificación).
 
+### Asistente (v2 — grupo de Telegram, F3-TG-1)
+
+> Incremento **F3-TG-1 / DEC-TG-01…17**: el DDL añade cuatro tablas al final
+> del esquema (`RepoTecnico/db/schema.sql:1343-1408`); la migración idempotente
+> `scripts/migrar_tg_grupo.py:40-106` aplica el mismo DDL y siembra el grupo.
+> La autorización en el grupo es **por `from.id`** (`telegram_user_id`) contra
+> `asistente_grupo_miembro`, única fuente de autorización; `asistente_remitente`
+> queda como registro histórico del chat privado
+> (`scripts/migrar_tg_grupo.py:8-9`, `app/models/asistente_entities.py:63-99`).
+> Los esquemas de entrada/salida del asistente están en
+> `app/schemas/asistente.py:10-72`.
+
+#### `asistente_grupo` — grupo de Telegram dado de alta
+
+Propósito: identificar el grupo atendido por el bot, su central, su política de
+PII y los eventos habilitados (`RepoTecnico/db/schema.sql:1346-1357`; ORM
+`app/models/asistente_entities.py:47-60`).
+
+| Campo | Tipo | Clave / Nulo | Descripción |
+|---|---|---|---|
+| `id_grupo` | `bigserial` | PK, NN | Identificador interno del grupo. |
+| `chat_id` | `bigint` | UQ, NN | `chat.id` de Telegram (negativo en grupos). Semilla `-5561202916` (`RepoTecnico/db/schema.sql:1348,1405-1407`). |
+| `titulo` | `varchar(160)` | NN | Nombre visible. Semilla `GGTOv3-PDE` (`:1349,1406`). |
+| `topic_id` | `bigint` | — | `message_thread_id` si se usa un tema del grupo (`:1350`). |
+| `activo` | `boolean` | NN, `true` | El bot atiende el grupo (`:1351`). |
+| `id_central` | `integer` | FK→`central(id_central)` | Central del grupo; **nullable** en el DDL (`:1352`). |
+| `politica_pii` | `varchar(20)` | NN, `REFERENCIAS` | `CHECK (politica_pii IN ('NONE','REFERENCIAS'))`; la semilla elige `REFERENCIAS`, es decir **solo referencias** en el grupo (`:1353-1354,1406`). |
+| `eventos_config` | `jsonb` | NN, `'{}'` | Mapa de eventos habilitados (`:1355`); la semilla siembra los cinco códigos y deja `FALLA:false` (`:1407`). |
+| `creado_en` | `timestamptz` | NN, `now()` | Auditoría de alta (`:1356`). |
+
+Semilla idempotente: `INSERT … ON CONFLICT (chat_id) DO NOTHING` con
+`{"CIERRE":true,"CITA":true,"ENRUTADO":true,"DIFERIDO":true,"FALLA":false}`
+(`RepoTecnico/db/schema.sql:1405-1408`).
+
+#### `asistente_grupo_miembro` — miembro autorizado por `from.id`
+
+Propósito: autorizar a cada usuario del grupo por su `telegram_user_id`, con
+P00 propio y rol explícito (`RepoTecnico/db/schema.sql:1359-1369`; ORM
+`app/models/asistente_entities.py:63-75`; salida `MiembroOut`,
+`app/schemas/asistente.py:61-72`).
+
+| Campo | Tipo | Clave / Nulo | Descripción |
+|---|---|---|---|
+| `id_miembro` | `bigserial` | PK, NN | Identificador del miembro. |
+| `id_grupo` | `integer` | FK→`asistente_grupo(id_grupo)`, NN | Grupo al que pertenece (`:1361`). |
+| `telegram_user_id` | `bigint` | NN | `from.id` del usuario de Telegram; **no** es `chat.id` (`:1362`). |
+| `p00` | `varchar(20)` | NN, `CHECK (p00 <> 'GGTOAST001')` | Operador GGTO nominado; el usuario de servicio de la auditoría **nunca** se mapea aquí (`:1363`). El DDL **no** declara FK a `usuario.p00`. |
+| `rol` | `varchar(20)` | NN | Rol GGTO asignado explícitamente (`:1364`). |
+| `puede_actualizar` | `boolean` | NN, `false` | Habilita escritura previa confirmación (`:1365`). |
+| `activo` | `boolean` | NN, `true` | Membresía vigente (`:1366`). |
+| `creado_en` | `timestamptz` | NN, `now()` | Auditoría de alta (`:1367`). |
+
+Restricción `UNIQUE (id_grupo, telegram_user_id)`
+(`RepoTecnico/db/schema.sql:1368`): un mismo `from.id` aparece una sola vez por
+grupo.
+
+#### `asistente_pending_confirm` — pendiente persistida de confirmación
+
+Propósito: conservar la ficha en espera de `/confirmar` con vencimiento,
+solicitante y confirmador (`RepoTecnico/db/schema.sql:1371-1384`; la tabla no
+tiene clase ORM; la intención y la ficha se exponen en
+`app/schemas/asistente.py:10-24`).
+
+| Campo | Tipo | Clave / Nulo | Descripción |
+|---|---|---|---|
+| `id_pending` | `bigserial` | PK, NN | Identificador de la solicitud; se cita en `/confirmar <id_pending>`. |
+| `id_grupo` | `integer` | FK→`asistente_grupo(id_grupo)`, NN | Grupo donde se solicitó (`:1373`). |
+| `telegram_user_id` | `bigint` | NN | `from.id` del solicitante (`:1374`). |
+| `intencion` | `varchar(20)` | NN | Intención del turno (`:1375`). |
+| `ficha_json` | `jsonb` | NN, `'{}'` | Vista previa editable en espera de confirmación (`:1376`). |
+| `estado` | `varchar(20)` | NN, `PENDIENTE` | `CHECK (estado IN ('PENDIENTE','CONSUMIDA','DESCARTADA','EXPIRADA'))` (`:1377-1378`). |
+| `expira_en` | `timestamptz` | NN | Caducidad de la vista previa (`:1379`). |
+| `solicitado_por` | `bigint` | — | `from.id` de quien pide la confirmación (`:1380`). |
+| `confirmado_por` | `bigint` | — | `from.id` de quien ejecuta `/confirmar` (`:1381`). |
+| `id_mensaje_preview` | `bigint` | — | `message_id` del mensaje de vista previa (`:1382`). |
+| `creado_en` | `timestamptz` | NN, `now()` | Auditoría de alta (`:1383`). |
+
+Índice único parcial
+`uq_tg_pending_activa ON asistente_pending_confirm (id_grupo, telegram_user_id)
+WHERE estado = 'PENDIENTE'` (`RepoTecnico/db/schema.sql:1386-1388`; verificación
+en `scripts/migrar_tg_grupo.py:113`): garantiza **una sola pendiente activa por
+miembro y grupo**; las filas `CONSUMIDA`/`DESCARTADA`/`EXPIRADA` no bloquean una
+nueva solicitud.
+
+#### `asistente_evento_tipo` — catálogo de eventos publicables
+
+Propósito: catálogo de los cinco tipos de evento que `eventos_config` puede
+habilitar por grupo (`RepoTecnico/db/schema.sql:1395-1403`; semilla también en
+`scripts/migrar_tg_grupo.py:90-100`; **sin clase ORM**).
+
+| Campo | Tipo | Clave / Nulo | Descripción |
+|---|---|---|---|
+| `codigo` | `varchar(40)` | PK, NN | Código del evento, usado como clave de `asistente_grupo.eventos_config` (`:1396,1405-1407`). |
+| `descripcion` | `varchar(160)` | — | Etiqueta legible del evento (`:1397`). |
+
+Catálogo sembrado con `INSERT … ON CONFLICT (codigo) DO NOTHING`
+(`RepoTecnico/db/schema.sql:1399-1403`):
+
+| `codigo` | `descripcion` |
+|---|---|
+| `CIERRE` | Caso cerrado |
+| `CITA` | Cita agendada |
+| `ENRUTADO` | Caso enrutado |
+| `DIFERIDO` | Caso diferido |
+| `FALLA` | Falla masiva |
+
+No hay FK desde `asistente_grupo.eventos_config`: la pertenencia se resuelve
+por clave JSON, no por integridad referencial (`RepoTecnico/db/schema.sql:1355,1395-1407`).
+
+#### `asistente_sesion` — extensión del historial de turnos
+
+La tabla existente (`RepoTecnico/db/schema.sql:1310-1324`; ORM
+`app/models/asistente_entities.py:19-44`) conserva su columna
+`canal varchar(20) NOT NULL DEFAULT 'PANEL'` (`:1313`). F3-TG-1 amplía el
+dominio de ese canal y añade tres columnas de trazabilidad:
+
+| Campo | Tipo | Clave / Nulo | Descripción |
+|---|---|---|---|
+| `canal` | `varchar(20)` | NN, `PANEL` | Acepta **`PANEL`, `TELEGRAM` y `TELEGRAM_GRUPO`**; el DDL no impone `CHECK`, pero el ORM lo documenta y el esquema Pydantic lo valida con el patrón `^(PANEL\|TELEGRAM\|TELEGRAM_GRUPO)$` (`:1313`, `app/models/asistente_entities.py:26`, `app/schemas/asistente.py:14`). |
+| `id_grupo` | `integer` | FK→`asistente_grupo(id_grupo)` | Grupo del turno (`:1390-1391`; `app/schemas/asistente.py:22,42`). |
+| `mensaje_id` | `bigint` | — | `message_id` del mensaje de Telegram que originó el turno (`:1392`; `app/schemas/asistente.py:23,43`). |
+| `telegram_user_id` | `bigint` | — | `from.id` del remitente en el grupo (`:1393`; `app/schemas/asistente.py:24,44`). |
+
+`TurnoEntrada`/`TurnoOut` exponen las tres columnas nuevas y el canal ampliado
+(`app/schemas/asistente.py:10-44`), y `GET /api/v1/asistente/sesiones` filtra
+`canal` por los tres valores (`app/api/routes_asistente.py:93`).
+
 ## Campos PII
 
 ### inventario y clasificación (RNF-18)
@@ -954,6 +1102,10 @@ sobre el DDL es:
 | `actividad` | `reporte_corto` (texto libre), `latitud`, `longitud` | Confidencial (geolocalización) |
 | `evidencia` | `ruta_local`, `ruta_remota`, `latitud`, `longitud`, `fecha_hora`, `serial_imagen` | Confidencial (imagen + ubicación) |
 | `notificacion` | `destinatario`, `cuerpo` | Confidencial |
+| `asistente_grupo` | `chat_id`, `titulo` (identificadores del grupo) | Interno; `politica_pii` restringe el contenido publicado a `NONE`/`REFERENCIAS` (`RepoTecnico/db/schema.sql:1348-1354`) |
+| `asistente_grupo_miembro` | `telegram_user_id` (`from.id`), `p00` | Confidencial (identidad del operador en el grupo; `RepoTecnico/db/schema.sql:1362-1363`) |
+| `asistente_pending_confirm` | `telegram_user_id`, `solicitado_por`, `confirmado_por`, `ficha_json` (texto libre) | Confidencial (`RepoTecnico/db/schema.sql:1374-1376,1380-1382`) |
+| `asistente_sesion` | `telegram_user_id`, `texto_entrada`, `ficha_json`, `respuesta` | Confidencial (`RepoTecnico/db/schema.sql:1316,1319-1320,1393`) |
 | `auditoria` | `datos_antes`, `datos_despues`, `ip`, `usuario` | Restringido |
 | `dispositivo_seguridad` | `palabras_hash`, `clave_privada_ref`, `documento_cifrado` | Secreto (sin PII en claro) |
 | `falla_masiva` | `descripcion`, `planificacion`, `reporte_simple` (pueden citar direcciones) | Interno |
@@ -1000,26 +1152,43 @@ asociados y la sección de dudas abiertas (`RepoTecnico/diccionario_datos.md:492
 
 ### `RepoTecnico/db/schema.sql`
 
-Fuente normativa de la estructura física: 41 tablas, 2 extensiones, 4 funciones
-(`set_actualizado_en`, `generar_id_averia_ref`, `app_central_actual` y
-`fn_caso_reparacion_a_referido`), 1 secuencia
+Fuente normativa de la estructura física: 41 tablas del baseline documentado
+más 4 tablas de F3-TG-1 (`RepoTecnico/db/schema.sql:1343-1408`), 2 extensiones,
+4 funciones (`set_actualizado_en`, `generar_id_averia_ref`, `app_central_actual`
+y `fn_caso_reparacion_a_referido`), 1 secuencia
 (`seq_caso_ref`), 3 políticas RLS (`p_caso_central`, `p_despacho_central`,
 `p_ip_central`), **15 tablas** con disparador `actualizado_en` más el disparador
 `trg_caso_reparacion_a_referido` y las semillas idempotentes
-(`RepoTecnico/db/schema.sql:18-1015`). Es el archivo que se aplica
+(`RepoTecnico/db/schema.sql:18-1408`). Es el archivo que se aplica
 con `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f RepoTecnico/db/schema.sql`
 (`RepoTecnico/db/schema.sql:12-15`).
 
+### F3-TG-1 — asistente en grupo de Telegram
+
+Fuentes de la extensión v2, además del DDL:
+
+| Fuente | Qué aporta |
+|---|---|
+| `scripts/migrar_tg_grupo.py:1-26,40-106` | Migración idempotente (simulación por defecto, `--aplicar`/`--si`, transacción única, verificación y log). |
+| `scripts/migrar_tg_grupo.py:108-120` | Consulta de verificación: tablas, `uq_tg_pending_activa`, columna `telegram_user_id`, 5 eventos y grupo semilla. |
+| `app/models/asistente_entities.py:19-99` | Modelos SQLAlchemy de sesión, grupo, miembro y remitente; anotación de `canal` y las 3 columnas nuevas. |
+| `app/schemas/asistente.py:10-72` | `TurnoEntrada`/`TurnoOut` (canal ampliado y trazabilidad), `GrupoOut`, `MiembroOut`. |
+
 > **Aviso sobre las referencias de línea.** D-89 insertó `identificador_pago`
 > (`:288-304`) y desplazó en ~22 líneas todo el DDL posterior; D-73/D-81 añadieron
-> cuatro tablas. Las referencias `:nnn` de este manual están actualizadas a la
-> revisión D-89…D-94 salvo las de secciones no tocadas por estos ciclos, donde
-> pueden apuntar a una línea anterior del mismo archivo.
+> cuatro tablas. F3-TG-1 se añadió al final del archivo (`:1343-1408`) y **no**
+> desplaza las referencias anteriores. Las referencias `:nnn` de este manual
+> están actualizadas a la revisión D-89…D-94 salvo las de secciones no tocadas
+> por estos ciclos, donde pueden apuntar a una línea anterior del mismo archivo.
 
 ### Cobertura del ORM (`app/models/`)
 
-El ORM mapea **36 de las 41 tablas** mediante 9 módulos
-(`app/models/__init__.py:1-74`): `entities.py` (rol, central, tecnico, usuario,
+El ORM mapea **36 de las 41 tablas del baseline** mediante 9 módulos, a los que
+F3-TG-1 añade un décimo (`app/models/__init__.py:1-6`):
+`asistente_entities.py` (asistente_sesion, asistente_remitente, asistente_grupo,
+asistente_grupo_miembro — `app/models/asistente_entities.py:19-99`; **sin modelo**
+`asistente_pending_confirm` ni `asistente_evento_tipo`),
+`entities.py` (rol, central, tecnico, usuario,
 dispositivo_seguridad, **auditoria** —D-67—, **actividad** y **evidencia**),
 `caso_entities.py` (ingesta_lote, caso, caso_estado_hist),
 `config_entities.py` (sector, sector_direccion, flota, herramienta, cuadrilla,
@@ -1029,10 +1198,12 @@ notificacion, falla_masiva), `especiales_entities.py` (solicitante,
 caso_especial, cita, seguimiento), `insumos_entities.py` (orden_material),
 **`pago_entities.py` (`IdentificadorPago`, D-89 — `app/models/pago_entities.py:25-43`)**,
 `mensaje_entities.py` (mensaje, mensaje_destino) y `sync_entities.py`
-(sync_log, sync_check). Las **cinco tablas sin modelo ORM** son `incidente`,
-`sincronizacion`, `insumo`, `orden_material_detalle` e `inventario_movimiento`.
-El DDL local las define, pero no se consultó el esquema desplegado ni se verificó
-el uso de cada tabla en producción.
+(sync_log, sync_check). Las **cinco tablas del baseline sin modelo ORM** son
+`incidente`, `sincronizacion`, `insumo`, `orden_material_detalle` e
+`inventario_movimiento`; se suman `asistente_pending_confirm` y
+`asistente_evento_tipo`, que solo existen en el DDL. El DDL local las define,
+pero no se consultó el esquema desplegado ni se verificó el uso de cada tabla en
+producción.
 
 ### Divergencias detectadas
 
@@ -1054,6 +1225,8 @@ el uso de cada tabla en producción.
 | 14 | `caso.tipo_caso` | `AVERIA`/`REPARACION`/`CONSTRUCCION` | Incorpora **`REFERIDO`** (D-89/D-90) | `RepoTecnico/diccionario_datos.md` vs `RepoTecnico/db/schema.sql:315-316` y `app/schemas/casos.py:22` |
 | 15 | Nº de columnas de `caso` | «63 columnas» (docstring del ORM) | **64** físicas tras añadir `id_pago` (D-89) | `app/models/caso_entities.py:48` vs `RepoTecnico/db/schema.sql:308-387` |
 | 16 | Clave del `PATCH /casos/{id}/contacto` | La APK D-93 envía **`contacto`** y espera que un `70\*` se registre como identificador del caso | El backend solo acepta `direccion` y `telefono`, y **mantiene** la validación de series `700/701/702` | `app_movil/lib/features/casos/operaciones_service.dart:352-378` vs `app/schemas/casos.py:244-264` |
+| 17 | Columna de trazabilidad del turno en grupo | El diccionario v2 propone `id_grupo_mensaje` | La implementación usa **`mensaje_id`** | `RepoTecnico/diccionario_datos_v2_telegram_grupo.md:10` vs `RepoTecnico/db/schema.sql:1392` y `app/schemas/asistente.py:23` |
+| 18 | Política de PII del grupo | Propuesta con tres valores (`NONE`, `REFERENCIAS`, `COMPLETO`) | El DDL solo admite **`NONE`** y **`REFERENCIAS`** | `RepoTecnico/diccionario_datos_v2_telegram_grupo.md:27` vs `RepoTecnico/db/schema.sql:1353-1354` |
 
 Las divergencias 10 y 11 son de **mapeo ORM**, no del DDL: al no usar migraciones
 Alembic en el baseline actual, un `DateTime` sobre una columna `date` puede

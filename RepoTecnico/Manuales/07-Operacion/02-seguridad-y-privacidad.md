@@ -1,5 +1,5 @@
 # Manual de Seguridad y Privacidad — GGTO
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 | Campo | Valor |
 |---|---|
@@ -266,9 +266,20 @@ El script de aprovisionamiento define el llavero `ggtov2`, las claves `ggtov2-se
 | `ggtov2-db-root-password` | Contraseña root de la instancia planificada | `RepoTecnico/scripts/04_secretos_kms.sh:44` |
 | `ggtov2-app-secret-key` | Clave de firma de la aplicación (`SECRET_KEY`) | `RepoTecnico/scripts/04_secretos_kms.sh:45` |
 | `ggtov2-db-connection` | Cadena de conexión de la instancia compartida | `RepoTecnico/scripts/10_usar_instancia_truekeate.sh:38-46` |
-| `ggto-secret-key` | Clave usada por el servicio `ggto-web` | `RepoTecnico/entornos_globales.md:322` |
+| `ggto-secret-key` | Clave usada por el servicio `ggto-web` | `RepoTecnico/entornos_globales.md:322`; `RepoTecnico/estado_proyecto.md:13` |
+| `ggto-mantenimiento-token` | Token `X-Mantenimiento-Token` de los jobs de Scheduler | `RepoTecnico/estado_proyecto.md:13` |
+| `ggto-telegram-bot-token` | Token del bot `@GGTOv2Testbot` del asistente (`plataforma-txbarlovento`) | `RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:109-119` |
+| `ggto-telegram-webhook-secret` | `secret_token` del webhook `/telegram` (mismo proyecto) | `RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:66-95,109-130` |
+| `openrouter-key-2` | Clave válida de OpenRouter (`openrouter-key-1` → 401) | `asistente-ggto/DESPLIEGUE.md:15-16,36-40` |
+| `opcode-gateway-api-key` | Credencial del Gateway OpenCode (`GATEWAY_AUTH_KEY`) | `asistente-ggto/DESPLIEGUE.md:50-56`; `asistente-ggto/docker-compose.yml:16-17` |
 | `ggtov2-django-secret-key` | Reservado en el aprovisionamiento | `RepoTecnico/scripts/04_secretos_kms.sh:46` |
-| `ggtov2-store-password` / tokens de mensajería | **No creados**: Telegram, SMTP y MCP siguen sin credenciales | `RepoTecnico/entornos_globales.md:170-181` |
+| SMTP y MCP de la API | **Sin credenciales** en la API; el asistente usa su propia `GGTO_MCP_KEY` | `RepoTecnico/entornos_globales.md:170-181`; `asistente-ggto/docker-compose.yml:22` |
+
+Los secretos del asistente se entregan por `/etc/secure/asistente-ggto.env` (root-only, 0400) y por
+*docker secrets*, nunca en el repositorio (`asistente-ggto/DESPLIEGUE.md:3-7,33-56`;
+`asistente-ggto/docker-compose.yml:2,35-36`). La rotación del 27/11/2026 se hizo con copia de
+seguridad previa del archivo y recreación del contenedor
+(`asistente-ggto/DESPLIEGUE.md:109-119`).
 
 El acceso se limita por IAM con el rol `roles/secretmanager.secretAccessor` a la cuenta de servicio
 del runtime `ggtov2-app@ggtov2.iam.gserviceaccount.com`
@@ -288,9 +299,10 @@ secretos **nunca llevan el valor en el repositorio**: solo el nombre del secreto
 |---|---|---|
 | `SECRET_KEY` | Secret Manager (`ggtov2-app-secret-key` / `ggto-secret-key`) | `RepoTecnico/entornos_globales.md:136` |
 | `DB_PASSWORD` | Secret Manager (`ggtov2-db-password`) | `RepoTecnico/entornos_globales.md:143` |
-| `TELEGRAM_BOT_TOKEN` | Secret Manager (**no configurado**) | `RepoTecnico/entornos_globales.md:170` |
+| `TELEGRAM_BOT_TOKEN` | API: sin configurar; asistente: **`ggto-telegram-bot-token`** (`plataforma-txbarlovento`) | `RepoTecnico/entornos_globales.md:170`; `RepoTecnico/estado_proyecto.md:9` |
+| `TELEGRAM_SECRET` | Asistente: **`ggto-telegram-webhook-secret`**, `secret_token` del webhook (fail-closed) | `RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:121-130` |
 | `SMTP_PASSWORD` | Secret Manager (**no configurado**) | `RepoTecnico/entornos_globales.md:175` |
-| `MCP_API_KEY` | Secret Manager (**no configurado**) | `RepoTecnico/entornos_globales.md:181` |
+| `MCP_API_KEY` | API: sin configurar; el asistente consume `GGTO_MCP_KEY` por docker secret | `RepoTecnico/entornos_globales.md:181`; `asistente-ggto/docker-compose.yml:22` |
 | `telegram.webhook_secret` | Tabla `configuracion` (vacío ⇒ webhook cerrado con **503**, D-149) | `RepoTecnico/entornos_globales.md:201` |
 | `mcp.api_key` | Tabla `configuracion` (vacío ⇒ servidor MCP cerrado con **503**, D-149) | `RepoTecnico/entornos_globales.md:202` |
 
@@ -486,10 +498,33 @@ Precisión técnica sobre esa afirmación:
   responden **503** y no atienden; cabecera ausente o incorrecta ⇒ **403** (Telegram) o
   **401** (MCP), con `hmac.compare_digest`
   (`app/api/routes_alertas.py:820-832,919-931`).
+- El webhook del **asistente** es otro endpoint: `POST /telegram` en `vm-preview`, expuesto por
+  Tailscale Funnel **solo en `/telegram`** (el panel no queda público). Es fail-closed con
+  `secret_token`: 403 sin cabecera, 200 con cabecera válida; tras la reparación del 27/11/2026 el
+  token y el secreto vigentes se leen de Secret Manager y `pending_update_count=0`
+  (`asistente-ggto/DESPLIEGUE.md:66-95,109-130`).
 
 El riesgo real es de **exposición de perímetro**: cualquier persona alcanza el servicio, la SPA, el
 `login` y las sondas; y `GET /ready` publica nombre de base, usuario y número de tablas
 (`app/api/routes_health.py:49-55`). Debe restringirse con IAP o invocación autenticada.
+
+### Identidad y PII en el grupo `GGTOv3-PDE`
+
+El canal de grupo (verificado 27/11/2026) refuerza el control de identidad frente al bot:
+
+| Control | Implementación | Referencia |
+|---|---|---|
+| Autorización | Por `from.id` contra `asistente_grupo_miembro`, **no** por `chat.id`; un `from.id` no dado de alta se rechaza **sin invocar al LLM** | `asistente-ggto/server.js:474-496`; `asistente-ggto/DESPLIEGUE.md:132-152` |
+| Miembro autorizado | `telegram_user_id=8589760242` → P00 `155541` (SUPERVISOR), grupo 1; el P00 genérico `GGTOAST001` está prohibido por `CHECK` | `asistente-ggto/DESPLIEGUE.md:145`; `scripts/migrar_tg_grupo.py:54-64` |
+| Deduplicación | Por `update_id` y `(chat_id, message_id)` antes de responder | `asistente-ggto/server.js:442-464` |
+| Política de PII | `politica_pii=REFERENCIAS` en `asistente_grupo`: plantillas con ID avería, ID pago, estado y sector, sin nombre/teléfono/dirección; hay pruebas negativas de PII | `scripts/migrar_tg_grupo.py:41-52,102-105`; `asistente-ggto/DESPLIEGUE.md:142-152` |
+| Trazabilidad | Turnos `TELEGRAM_GRUPO` con `id_grupo`, `mensaje_id` y `telegram_user_id`, consultables en `GET /api/v1/asistente/grupos` y `/grupos/{id}/miembros` | `app/api/routes_asistente.py:60-86,192-227`; `asistente-ggto/server.js:757-763` |
+
+> **Residual:** los pendientes de `/confirmar` siguen en memoria del proceso (TTL 10 min) y no en
+> `asistente_pending_confirm`, por lo que se pierden si el contenedor se reinicia; las alertas al
+> grupo y la integración web están pendientes (F3-TG-4/5/6,
+> `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:60-96`). La tabla `asistente_pending_confirm` y
+> su índice único parcial sí existen en el esquema (`scripts/migrar_tg_grupo.py:66-83`).
 
 ### Riesgo aceptado D-26
 
@@ -575,14 +610,16 @@ para ADMIN y SUPERVISOR (`RepoTecnico/requerimientos.md:255`).
 | Protección CSRF | ❌ No implementado (no hay referencias a CSRF) | — |
 | CORS restringido | ⚠️ Por defecto `cors_origins = "*"` | `app/core/config.py:38`, `app/main.py:69-75` |
 | Registro de eventos de login | ⚠️ Solo el log general sin usuario | `app/main.py:62-64` |
-| Autenticación de canales externos | ✅ Fail-closed desde D-149: 503 sin credencial configurada; 403 (Telegram) / 401 (MCP) con cabecera inválida | `app/api/routes_alertas.py:820-832,919-931` |
+| Autenticación de canales externos | ✅ Fail-closed desde D-149: 503 sin credencial configurada; 403 (Telegram) / 401 (MCP) con cabecera inválida. El webhook del asistente también es fail-closed (403 sin `secret_token`) y se verificó con 0 pendientes el 27/11/2026 | `app/api/routes_alertas.py:820-832,919-931`; `asistente-ggto/DESPLIEGUE.md:121-130` |
 
 > El **MFA, la política de claves, la revocación de tokens y el CSRF** están
 > exigidos por RNF-22 pero **no implementados**: son los principales puntos de endurecimiento
 > **pendientes de confirmar**. Mientras tanto, `cors_origins` debe fijarse a los orígenes reales en
-> producción; las claves `telegram.webhook_secret` y `mcp.api_key` están vacías con el
+> producción; en la **API** las claves `telegram.webhook_secret` y `mcp.api_key` están vacías con el
 > endpoint **cerrado (503)** desde D-149, y deben establecerse para habilitar esos canales
-> (`RepoTecnico/entornos_globales.md:201-202`).
+> (`RepoTecnico/entornos_globales.md:201-202`). Esto es independiente del asistente, cuyo webhook
+> `/telegram` sí tiene `secret_token` vigente desde 27/11/2026
+> (`asistente-ggto/DESPLIEGUE.md:109-130`).
 
 ---
 
@@ -597,6 +634,7 @@ para ADMIN y SUPERVISOR (`RepoTecnico/requerimientos.md:255`).
 | Dueño del sistema origen (CSV) | **CANTV (externo)** | **Pendiente de formalizar** (`RepoTecnico/requerimientos.md:268`) |
 | Validación legal de base legal y retención | CANTV + asesoría legal | **Pendiente** (`RepoTecnico/requerimientos.md:225`) |
 | Firma del contrato de interfaz del CSV | CANTV | **Pendiente** (`RepoTecnico/pruebas/informe_fase4.md:111`) |
+| Dueño funcional del bot y responsable de auditoría del grupo | SUPER / Dirección | **Pendiente de asignar** (H-27/H-28, `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:104-106`) |
 
 Gobierno de datos en la v1 (D-39, `RepoTecnico/requerimientos.md:258-268`): la administración de
 catálogos, la flota y el almacén recaen en el SUPERVISOR; la auditoría interna, en el ADMIN en modo
@@ -610,7 +648,7 @@ lectura; no existe rol AUDITOR en v1.
 4. Extender el registro de **auditoría** (hoy limitado a alta y regeneración de accesos) y añadir el usuario a los logs.
 5. Conectar **RLS** fijando `app.id_central` por sesión y acotar las consultas por `usuario.id_central`.
 6. Habilitar **MFA** para ADMIN y SUPERVISOR y la política de claves de RNF-22.
-7. Fijar `cors_origins` a los orígenes reales y establecer `telegram.webhook_secret` y `mcp.api_key` para habilitar los canales (hoy quedan cerrados con 503 por D-149).
+7. Fijar `cors_origins` a los orígenes reales y establecer `telegram.webhook_secret` y `mcp.api_key` en la API para habilitar sus canales (hoy quedan cerrados con 503 por D-149); el asistente ya tiene su propio secreto de webhook y su `GGTO_MCP_KEY` (`asistente-ggto/DESPLIEGUE.md:109-130`, `asistente-ggto/docker-compose.yml:22`).
 8. Definir con CANTV la base legal, la retención definitiva y los DPA de proveedores.
 9. Establecer el procedimiento de rotación de `SECRET_KEY` y verificar que no use el valor por defecto.
 

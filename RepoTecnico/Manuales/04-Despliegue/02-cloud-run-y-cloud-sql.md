@@ -1,5 +1,5 @@
 # Manual de Cloud Run y Cloud SQL — GGTO (CANTV, Central Francisco Salias / Área 4)
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 Este manual documenta el despliegue real de la plataforma **GGTO** en Google Cloud: el servicio
 Cloud Run que sirve la API y la SPA, la instancia Cloud SQL que aloja la base `ggtov2`, la imagen
@@ -52,28 +52,28 @@ La configuración de ejecución verificada en el servicio incluye:
 - El código desplegado es `app/` (FastAPI + SQLAlchemy + Argon2id + JWT) y `app/web/`
   (React + Vite + TypeScript) (`RepoTecnico/entornos_globales.md:324`).
 
-### URL y revision (ggto-web-00014-zqx, imagen v14)
+### URL y revisión (imagen v109)
 
-La última revisión documentada del servicio es la siguiente:
+La versión vigente de la imagen y el hito funcional son los siguientes:
 
 | Dato | Valor | Referencia |
 |---|---|---|
-| Revisión actual | `ggto-web-00014-zqx` | `RepoTecnico/estado_proyecto.md:124` |
-| Imagen | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v14` | `RepoTecnico/estado_proyecto.md:124` |
-| Versión funcional | Ciclo 9 — ALERTAS, Telegram y MCP | `RepoTecnico/estado_proyecto.md:124` |
-| Pruebas al cierre | 152/152 pytest | `RepoTecnico/estado_proyecto.md:124` |
-| Verificación en vivo | 42 casos, 0 fallas, outbox vacío, 73 endpoints (cifra de D-60, previa a D-66) | `RepoTecnico/estado_proyecto.md:124`, `:294` |
+| Imagen vigente | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` | Verificado en vivo 27/11/2026 con `gcloud run services describe` |
+| Revisión vigente | `ggto-web-00021-7gp` (Última revisión lista; URL `https://ggto-web-depapaeivq-ew.a.run.app`) | Verificado en vivo 27/11/2026 |
+| Versión funcional | Asistente en grupo `GGTOv3-PDE`: autorización por `from.id`, dedupe, respuestas sin PII y turnos `TELEGRAM_GRUPO` | `asistente-ggto/DESPLIEGUE.md:132-152` |
+| Pruebas del motor | 49/49 `node --test` (5 nuevas de grupo, con rechazo de PII en respuestas y vistas previas) | `asistente-ggto/DESPLIEGUE.md:151-152` |
+| Hito documentado anteriormente | `v14` / revisión `ggto-web-00014-zqx` (ciclo 9: ALERTAS, Telegram y MCP; 152/152 pytest) | `RepoTecnico/estado_proyecto.md:159` |
 
-La revisión inmediatamente anterior documentada fue `ggto-web-00013-9pf` con la imagen `v13`
-(`RepoTecnico/entornos_globales.md:320-321`). Existe una secuencia completa de revisiones
-históricas por ciclo: `ggto-web-00002-rbl` (v2), `00003-6zb` (v3), `00004-cj9` (v4),
-`00005-rxm` (v5), `00006-htl` (v6), `00007-vsr` (v7), `00008-vr5` (v8), `00009-fvc` (v9),
-`00011-ksr` (v11), `00012-lbl` (v12), `00013-9pf` (v13) y `00014-zqx` (v14)
-(`RepoTecnico/estado_proyecto.md:108-124`).
+La secuencia histórica de revisiones por ciclo es `ggto-web-00002-rbl` (v2), `00003-6zb` (v3),
+`00004-cj9` (v4), `00005-rxm` (v5), `00006-htl` (v6), `00007-vsr` (v7), `00008-vr5` (v8),
+`00009-fvc` (v9), `00011-ksr` (v11), `00012-lbl` (v12), `00013-9pf` (v13) y `00014-zqx` (v14)
+(`RepoTecnico/estado_proyecto.md:143-159`; `00013-9pf` también en
+`RepoTecnico/entornos_globales.md:320-321`). Las imágenes intermedias `v100`/`v106` quedan
+registradas como hitos ya retirados en `RepoTecnico/estado_proyecto.md:7,13`.
 
-> La revisión activa en el momento de redactar este manual debe confirmarse con
-> `gcloud run services describe ggto-web --region=europe-west1 --project=ggto-prod-txblvento2`. El dato
-> aquí consignado es el último documentado en el repositorio, no una lectura en vivo.
+> La imagen `v108` quedó documentada con el despliegue del grupo
+> (`asistente-ggto/DESPLIEGUE.md:139`), pero la última entrega verificada en vivo es `v111`,
+> revisión `ggto-web-00021-7gp`, comprobada con `gcloud run services describe ggto-web`.
 
 ### SA de ejecucion
 
@@ -96,27 +96,29 @@ diseño original de `ggtov2`:
 
 ## Cloud SQL
 
-### instancia vm-databases (PostgreSQL 15.18)
+### Base viva en vm-databases (PostgreSQL 16.15)
 
-La base de datos operativa de GGTO es una base dedicada **dentro de una instancia compartida** con
-el proyecto TrueKeate. La separación es lógica (por base de datos), no física (por instancia),
-aspecto señalado como riesgo en `RepoTecnico/GGTOv2_GCP.md:392-393`.
+La base operativa de GGTO es la base `ggtov2` de PostgreSQL 16.15 en la VM `vm-databases`, no la
+instancia Cloud SQL `ggto-db`, que queda como respaldo
+(`RepoTecnico/estado_proyecto.md:7,13`). Cloud Run la alcanza por TCP al conector VPC
+`ggto-connector` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:7-8,28-32`).
 
 | Dato | Valor | Referencia |
 |---|---|---|
-| Instancia | `ggto-prod-txblvento2:europe-west1:ggto-db` | `RepoTecnico/entornos_globales.md:71` |
-| Motor | `POSTGRES_15` / versión `15.18` | `RepoTecnico/entornos_globales.md:71`, `:293` |
-| Región de la instancia | `europe-west1` | `RepoTecnico/GGTOv2_GCP.md:344` |
-| Tier y disco | `db-f1-micro`, 10 GB PD_SSD, ZONAL | `RepoTecnico/GGTOv2_GCP.md:345` |
-| IP pública | `34.39.180.101` (red autorizada `35.232.138.181/32`) | `RepoTecnico/entornos_globales.md:76` |
-| SSL | `ALLOW_UNENCRYPTED_AND_ENCRYPTED` (no obligatorio) | `RepoTecnico/GGTOv2_GCP.md:347` |
+| Host / puerto | `10.140.0.2:5432` | `RepoTecnico/estado_proyecto.md:13` |
+| Motor | PostgreSQL 16.15 | `RepoTecnico/estado_proyecto.md:13` |
+| Base / usuario | `ggtov2` / `ggtov2_app` | `RepoTecnico/estado_proyecto.md:13` |
+| Conectividad | Conector VPC `ggto-connector`, SSL desactivado en el tramo | `RepoTecnico/estado_proyecto.md:13` |
+| Tablas informadas por `/ready` | 51 | Verificado en vivo 27/11/2026 |
+| Cloud SQL `ggto-db` | Instancia de respaldo del proyecto | `RepoTecnico/estado_proyecto.md:7,13` |
 | Backups / PITR / protección de borrado | ❌ / ❌ / ❌ | `RepoTecnico/GGTOv2_GCP.md:348` |
 
-El DDL completo (`RepoTecnico/db/schema.sql`, 38 821 bytes) se aplicó el 2026-09-26 en una sola
-transacción y sin errores (`RepoTecnico/entornos_globales.md:297`). La verificación posterior
-confirmó entonces 35 tablas (el DDL vigente define 36 desde el ciclo D-66), las extensiones `pgcrypto 1.3` y `pg_trgm 1.6`, RLS en `caso` y `despacho`,
-14 triggers `actualizado_en`, 2 índices trigram y las semillas previstas
-(`RepoTecnico/entornos_globales.md:301-309`).
+El DDL local (`RepoTecnico/db/schema.sql`) reúne 50 sentencias `CREATE TABLE IF NOT EXISTS`
+(verificado 27/11/2026; desde `:64` hasta `:1395`). La comprobación histórica de 2026-09 sobre
+`ggto-prod-txblvento2:europe-west1:ggto-db` (PostgreSQL 15.18, 35 tablas, `pgcrypto 1.3`,
+`pg_trgm 1.6`, RLS en `caso` y `despacho`, 14 triggers `actualizado_en`, 2 índices trigram y las
+semillas originales, `RepoTecnico/entornos_globales.md:297-309`) **ya no describe el despliegue
+vigente**.
 
 ### base ggtov2 y usuario ggtov2_app
 
@@ -134,34 +136,36 @@ alfanuméricos y recorta a 32 caracteres sin imprimirla
 (`RepoTecnico/scripts/10_usar_instancia_truekeate.sh:23`), y publica una versión nueva del secreto
 en cada ejecución (`:33-35`).
 
-### socket /cloudsql/...
+### conexion TCP por el conector VPC
 
-La aplicación reconoce el socket Unix de Cloud SQL por una convención simple: si `DB_HOST`
-comienza con `/`, la URL se construye sin puerto y el host viaja como parámetro de consulta
-`host=`, que es la forma que espera el conector
-(`app/core/db.py:26-29`). El valor que se monta en el contenedor es:
+`build_url()` reconoce el socket Unix de Cloud SQL cuando `DB_HOST` empieza por `/` y omite el
+puerto (`app/core/db.py:26-29`). Ese modo corresponde al diseño histórico; el despliegue vigente usa
+la IP privada de `vm-databases` a través del conector VPC `ggto-connector`
+(`RepoTecnico/estado_proyecto.md:13`; `RepoTecnico/scripts/11_desplegar_ggto_web.sh:7-8,28-32`):
 
-```
-DB_HOST=/cloudsql/ggto-prod-txblvento2:europe-west1:ggto-db
+```dotenv
+DB_HOST=10.140.0.2
 DB_PORT=5432
 DB_NAME=ggtov2
 DB_USER=ggtov2_app
-DB_SSLMODE=require
+DB_SSLMODE=disable
+DB_PASSWORD=<Secret Manager: ggto-prod-txblvento2/ggtov2-db-password>
 ```
 
-(ver `RepoTecnico/entornos_globales.md:374-379`). En Cloud Run la instancia se monta con
-`--add-cloudsql-instances=ggto-prod-txblvento2:europe-west1:ggto-db`
-(`RepoTecnico/entornos_globales.md:382-384`). La ventaja del socket es que el conector usa TLS y
-**no requiere abrir redes**, dado que la SA ya tiene `roles/cloudsql.client` en `ggto-prod-txblvento2`
-(`RepoTecnico/GGTOv2_GCP.md:379-381`).
+El script de despliegue fija `VPC_CONNECTOR=ggto-connector` y mantiene `ggto-db` como instancia de
+respaldo (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:28-32`). La explicación anterior sobre
+`--add-cloudsql-instances` (`RepoTecnico/entornos_globales.md:382-384`) es histórica: el conector VPC
+evita abrir redes públicas y la SA `ggto-web-sa` conserva `roles/cloudsql.client`.
 
-> Detalle a verificar: el script `07_cloudrun_web.sh` del repositorio **no** incluye
-> `--add-cloudsql-instances` ni el `DB_HOST` del socket; su cuerpo declara
+> El script planificado `07_cloudrun_web.sh` **no** incluye `--add-cloudsql-instances` ni el
+> `DB_HOST` del socket; su cuerpo declara
 > `DB_HOST=/cloudsql/ggto-prod-txblvento2:europe-west1:ggtov2-pg`
-> (`RepoTecnico/scripts/07_cloudrun_web.sh:19`), apuntando a la instancia **planificada** de
-> `ggtov2` y no a la instancia compartida realmente usada. El montaje efectivo de la instancia
-> compartida se realizó por fuera de ese script; el comando exacto empleado está **pendiente de
-> confirmar**.
+> (`RepoTecnico/scripts/07_cloudrun_web.sh:19`), apuntando a la instancia **planificada** de `ggtov2`.
+> El despliegue operativo lo hace `RepoTecnico/scripts/11_desplegar_ggto_web.sh`, con `gcloud builds
+> submit` y `gcloud run deploy` (`:77-78,126,129`) y `TAG` por defecto `v106` (`:26`); la imagen
+> vigente es `v111`, con revisión `ggto-web-00021-7gp` (verificado en vivo 02/12/2026); el `TAG`
+> exacto empleado en el despliegue de `v108` (documentado en `asistente-ggto/DESPLIEGUE.md:139`)
+> es **pendiente de confirmar**.
 
 ### SSL y roles endurecidos (entornos_globales.md:83-106)
 
@@ -218,10 +222,10 @@ precisamente "imagen Docker reproducible" y configuración solo por variables de
 Las imágenes se publican en el repositorio:
 
 ```
-europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v14
+europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111
 ```
 
-(`RepoTecnico/estado_proyecto.md:124`). El nombre de imagen sigue el patrón
+(`asistente-ggto/DESPLIEGUE.md:139`; `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:8`). El nombre de imagen sigue el patrón
 `<región>-docker.pkg.dev/<proyecto>/<repositorio>/<servicio>:<tag>`; en el diseño original de
 `ggtov2` el repositorio sería `europe-west1-docker.pkg.dev/ggtov2/ggtov2-web`
 (`RepoTecnico/entornos_globales.md:63`) y el script de despliegue usa por defecto
@@ -230,10 +234,14 @@ europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v14
 `ggto` en la región `europe-west1`, coherente con la ubicación de la instancia
 Cloud SQL.
 
-> El procedimiento de `docker build`/`docker push` y el proyecto Cloud Build asociado para las
-> imágenes `v1`…`v14` están **pendientes de confirmar**: la máquina de desarrollo no tiene
-> `docker` instalado (`RepoTecnico/entornos_globales.md:25`) y no hay un `cloudbuild.yaml` en el
-> repositorio.
+> No hay un `cloudbuild.yaml` en el repositorio: el script operativo
+> `RepoTecnico/scripts/11_desplegar_ggto_web.sh` construye con `gcloud builds submit "$RAIZ/app"`
+> y despliega con `gcloud run deploy` (`:77-78,126,129`), usando `TAG` (por defecto `v106`, `:26`).
+> La máquina de desarrollo no tiene `docker` instalado (`RepoTecnico/entornos_globales.md:25`), pero
+> **Cloud Build sí funciona** en `ggto-prod-txblvento2`: la imagen `v111` se publicó el 02/12/2026 con
+> `gcloud builds submit .\app --project ggto-prod-txblvento2 --tag <repo>/ggto-web:v111` (build
+> `3af178e7-ac32-4a0f-8a04-920c111a605d`) y se activó con `gcloud run services update ggto-web
+> --image <repo>/ggto-web:v111`, que conserva la configuración del servicio.
 
 ## Conexion de la aplicacion
 
@@ -244,7 +252,7 @@ GGTO se conecta a PostgreSQL de dos maneras según el entorno, y ambas convergen
 
 | Entorno | `DB_HOST` | `DB_PORT` | `DB_SSLMODE` | Referencia |
 |---|---|---|---|---|
-| Cloud Run (producción) | `/cloudsql/ggto-prod-txblvento2:europe-west1:ggto-db` | `5432` | `require` | `RepoTecnico/entornos_globales.md:374-379` |
+| Cloud Run (producción) | `10.140.0.2` (conector `ggto-connector`) | `5432` | `disable` | `RepoTecnico/estado_proyecto.md:13` |
 | Desarrollo / E2E local | `127.0.0.1` (proxy) | `5433` | `disable` | `RepoTecnico/pruebas/run_e2e.sh:17-20` |
 
 El proxy local se levanta con:
@@ -274,6 +282,32 @@ puede reciclarse. La sesión por petición se entrega con `get_db()` y se cierra
 > `DB_PASSWORD` no aparece en el bloque de variables de Cloud Run de este manual por política de
 > secretos; se inyecta desde Secret Manager y su nombre (`ggtov2-db-password`) sí está
 > documentado.
+
+## Asistente `asistente-ggto` en vm-preview
+
+El asistente es una aplicación Node desplegada por separado de la API, en la VM `vm-preview`
+(`100.113.94.52:3004`), con `docker compose up -d --build` y un contenedor `asistente-ggto`
+(`asistente-ggto/docker-compose.yml:10-13,38`; `asistente-ggto/DESPLIEGUE.md:3-5,59-64`). El
+*runtime* declarado es Node.js 22 (DEC-TG-17, `RepoTecnico/estado_proyecto.md:9`).
+
+| Dato | Valor | Referencia |
+|---|---|---|
+| URL de la API que consume | `https://ggto-web-depapaeivq-ew.a.run.app` (producción vigente) | `asistente-ggto/docker-compose.yml:23` |
+| Usuario de servicio | `GGTOAST001`, rol SUPERVISOR/ADMIN, central 2324X | `asistente-ggto/DESPLIEGUE.md:13-14`; `asistente-ggto/docker-compose.yml:24-25` |
+| Secretos | `/etc/secure/asistente-ggto.env` (0400) y *docker secrets*: `ggto-telegram-bot-token`, `ggto-telegram-webhook-secret`, `openrouter-key-2`, `opcode-gateway-api-key` | `asistente-ggto/DESPLIEGUE.md:3-7,33-56`; `asistente-ggto/docker-compose.yml:2,14-36` |
+| Webhook | `https://vm-preview.tailb951ba.ts.net/telegram` (Tailscale Funnel solo en `/telegram`) | `asistente-ggto/DESPLIEGUE.md:66-95` |
+| Estado del webhook (27/11/2026) | Recreado con token y `secret_token` vigentes; `getWebhookInfo` con `last_error=null` y `pending_update_count=0`; 403 sin cabecera, 200 con cabecera válida | `asistente-ggto/DESPLIEGUE.md:109-130` |
+| Bot y grupo | `@GGTOv2Testbot` (`9052843256`); grupo `GGTOv3-PDE` (`-5561202916`) | `asistente-ggto/DESPLIEGUE.md:87,132-145` |
+| Pruebas | 49/49 `node --test` (5 nuevas de grupo) | `asistente-ggto/DESPLIEGUE.md:151-152`; `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:7-11` |
+
+La rama de grupo usa autorización por `from.id` contra `asistente_grupo_miembro`, dedupe por
+`update_id`, plantillas de solo referencias (sin nombre, teléfono ni dirección) y `/confirmar
+<id_pending>` (`asistente-ggto/server.js:383-401,442-496,499-544`; `app/api/routes_asistente.py:192-227`).
+El alta real verificada es `telegram_user_id=8589760242` → P00 `155541` (SUPERVISOR) en el grupo 1
+(`asistente-ggto/DESPLIEGUE.md:145-152`). Los pendientes de `/confirmar` siguen **en memoria** del
+proceso (TTL 10 min) y faltan las alertas al grupo y la integración web (F3-TG-4 parcial,
+F3-TG-5/6 pendientes, `asistente-ggto/DESPLIEGUE.md:154-156`;
+`RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:60-96`).
 
 ## Despliegue a ggto-web
 
@@ -481,18 +515,22 @@ gcloud run services describe ggto-web \
 curl -sf https://ggto-web-695669822281.europe-west1.run.app/health
 curl -sf https://ggto-web-695669822281.europe-west1.run.app/ready
 curl -sf https://ggto-web-695669822281.europe-west1.run.app/api/v1/info
+
+# Asistente en vm-preview (health del contenedor; el Funnel expone solo /telegram)
+curl -sf http://100.113.94.52:3004/health
 ```
 
-Respuestas verificadas en producción al cierre del despliegue
-(`RepoTecnico/entornos_globales.md:327-345`):
+Respuestas de producción (valor vigente verificado en vivo 02/12/2026; detalle histórico en
+`RepoTecnico/entornos_globales.md:327-345`):
 
-| Endpoint | Respuesta documentada |
+| Endpoint | Respuesta |
 |---|---|
 | `GET /` | SPA React (`index.html` + `/assets/*`); *deep links* vía `SPAStaticFiles` |
-| `GET /api/v1/info` | `{"servicio":"GGTO API","version":"0.2.0","entorno":"production",...}` |
+| `GET /api/v1/info` | `{"servicio":"GGTO API","version":"0.2.0","entorno":"production",...}` (documentado; `APP_VERSION` real pendiente de confirmar) |
 | `GET /health` | `{"status":"ok"}` |
-| `GET /ready` | `{"status":"ready","base":"ggtov2","postgres":"PostgreSQL 15.18","tablas":35}` |
+| `GET /ready` | Base `ggtov2`, PostgreSQL **16.15**, **51 tablas** (verificado 27/11/2026; la respuesta documentada con `"tablas":35` y `PostgreSQL 15.18` en `entornos_globales.md:334` es histórica) |
 | `GET /api/v1/resumen` | 🔒 requiere token |
+| `GET /apk/apk.json` | APK **`1.15.26+51`**, **25 346 466 bytes**, SHA-256 `06a15dd2045b52d642446b313a8cdc8ba49d3a6a8d4fd5b35e5258a23188e0eb` (`app/web/public/apk/apk.json:5-9`; verificado en el servicio desplegado 27/11/2026) |
 
 > Discrepancia entre documentos: la respuesta de `/api/v1/info` consignada en
 > `RepoTecnico/entornos_globales.md:332` muestra `"version":"0.2.0"`, mientras que `APP_VERSION` por defecto
@@ -508,8 +546,9 @@ Comprobaciones adicionales recomendadas tras cualquier despliegue:
    con `request_id`, método, ruta, código y duración vía `ObservabilidadMiddleware`
    (`app/main.py:49-65`), y el formato de logging incluye marca de tiempo, nivel y nombre del
    logger (`app/main.py:32-34`).
-2. **Estado de los datos**: que `/ready` reporte `tablas: 35` y PostgreSQL `15.18`, coherentes con el
-   esquema desplegado (`RepoTecnico/entornos_globales.md:334`).
+2. **Estado de los datos**: que `/ready` reporte **51 tablas** y PostgreSQL **16.15**, coherentes
+   con el esquema desplegado (verificado en vivo 02/12/2026; el valor documentado `tablas: 35` /
+   `15.18` en `RepoTecnico/entornos_globales.md:334` es histórico).
 3. **Prueba de escritura**: un alta manual de caso debe generar `REF-<CENTRAL>-<NNNNNN>` mediante
    la función `generar_id_averia_ref`
    (`RepoTecnico/entornos_globales.md:309`).

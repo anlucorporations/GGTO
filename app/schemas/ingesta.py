@@ -37,6 +37,7 @@ class ResumenIngesta(BaseModel):
     filas_central: int
     casos_nuevos: int
     casos_duplicados: int
+    casos_reactivados: int = 0
     casos_descartados: int
     sectorizados: int
     sin_sector: int

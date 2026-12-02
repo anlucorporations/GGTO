@@ -1,5 +1,5 @@
 # Manual de scripts de aprovisionamiento GCP — GGTO (CANTV, Central Francisco Salias / Área 4)
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 Este manual documenta los **scripts de aprovisionamiento de Google Cloud** que acompañan a la
 plataforma **GGTO**. Describe la biblioteca común de autenticación, el orquestador, cada script por
@@ -45,6 +45,11 @@ y el orquestador:
 La tabla funcional coincide con la que mantiene `RepoTecnico/entornos_globales.md:112-125`. El
 documento de referencia de infraestructura también lista los scripts entregados en
 `RepoTecnico/GGTOv2_GCP.md:460-479`.
+
+Además, en la carpeta `scripts/` de la raíz del repositorio (fuera de `RepoTecnico/scripts/`) se
+añadieron para el asistente en grupo de Telegram `aplicar_tg_grupo_gcp.py`,
+`migrar_tg_grupo.py` y el artefacto generado `_job_tg_grupo.yaml`. No forman parte de
+`provision_all.sh` y se describen en «Scripts del grupo de Telegram».
 
 ### Convenciones (idempotencia, token gcloud, variables)
 
@@ -269,10 +274,12 @@ La contraseña de la base y de `root` se leen de Secret Manager
 `ggtov2_app` con host `%` (`RepoTecnico/scripts/06_cloudsql_postgres.sh:54-62`). Cierra mostrando la forma de la cadena
 de conexión, sin revelar la contraseña (`RepoTecnico/scripts/06_cloudsql_postgres.sh:64-66`).
 
-> **Nota de fidelidad:** lo realmente desplegado **no** es esta instancia, sino la base `ggtov2`
-> dentro de la instancia compartida `vm-databases` (PostgreSQL 15.18), como se detalla en
-> `RepoTecnico/entornos_globales.md:313-314`. Este script es el camino previsto al desbloquear la
-> facturación (`RepoTecnico/entornos_globales.md:368-369`).
+> **Nota de fidelidad:** lo realmente desplegado **no** es esta instancia, sino la base `ggtov2` de
+> PostgreSQL 16.15 en la VM `vm-databases` (`10.140.0.2:5432`), alcanzada por el conector VPC
+> `ggto-connector`; Cloud SQL `ggto-db` queda como respaldo
+> (`RepoTecnico/estado_proyecto.md:7,13`). La instancia compartida con PostgreSQL 15.18 que cita
+> `RepoTecnico/entornos_globales.md:313-314` es el estado histórico. Este script es el camino
+> previsto al desbloquear la facturación (`RepoTecnico/entornos_globales.md:368-369`).
 
 ### 07_cloudrun_web.sh
 
@@ -349,6 +356,36 @@ que **el bucket y las claves KMS deben borrarse manualmente** por su política d
 
 Además de los scripts de infraestructura, el repositorio incluye utilidades de operación y de
 pruebas. No forman parte de `provision_all.sh` y se ejecutan de forma explícita.
+
+### Scripts del grupo de Telegram (F3-TG-1)
+
+#### scripts/migrar_tg_grupo.py
+
+Migración idempotente del ciclo F3-TG-1: crea `asistente_grupo` (semilla `GGTOv3-PDE`,
+`chat_id=-5561202916`, central 1, `politica_pii=REFERENCIAS`), `asistente_grupo_miembro` (única
+fuente de autorización por `from.id`, con `p00 <> 'GGTOAST001'`), `asistente_pending_confirm` con
+índice único parcial `WHERE estado='PENDIENTE'`, las columnas `id_grupo`/`mensaje_id`/
+`telegram_user_id` en `asistente_sesion` y el catálogo `asistente_evento_tipo`
+(`scripts/migrar_tg_grupo.py:1-13,40-106`). Por defecto **simula**; escribe solo con `--aplicar`
+(y confirmación o `--si`) en una sola transacción, y deja log en
+`RepoTecnico/BaseOperaciones/migracion_tg_grupo.log` (`:15-25,37-38`). Verificaciones de la
+migración en `:108-120`.
+
+#### scripts/aplicar_tg_grupo_gcp.py y scripts/_job_tg_grupo.yaml
+
+Genera el manifiesto `scripts/_job_tg_grupo.yaml` para el **Cloud Run Job**
+`ggto-migrar-tg-grupo`: codifica `migrar_tg_grupo.py` en base64 dentro de los `args`, monta el
+conector VPC `ggto-connector`, fija `DB_HOST=10.140.0.2`, `DB_PORT=5432`, `DB_NAME=ggtov2`,
+`DB_USER=ggtov2_app`, `DB_SSLMODE=disable` y toma `DB_PASSWORD` de Secret Manager
+(`scripts/aplicar_tg_grupo_gcp.py:1-9,20-31,33-74`; `scripts/_job_tg_grupo.yaml:1-42`). La imagen
+del job es `.../ggto/ggto-web:v105` (`scripts/_job_tg_grupo.yaml:19`) y la SA de ejecución es
+`ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com` (`:42`). Los comandos de creación y
+ejecución están en `scripts/aplicar_tg_grupo_gcp.py:5-7`.
+
+> Junto a los cinco jobs de Scheduler que programa `11_desplegar_ggto_web.sh` (`:180-185`), se
+> citó un job **`ggto-sql-check`** que **no existe**: verificado el 01/12/2026 con
+> `gcloud scheduler jobs list` en `ggto-prod-txblvento2`, `plataforma-txbarlovento` y
+> `ggto-prod-txblvento`. La comprobación de esquema la cubre `/ready` (51 tablas, GCS).
 
 ### scripts/inyectar_super_usuario.py
 
@@ -457,8 +494,8 @@ Cloud SQL de `ggto-prod-txblvento2` (`RepoTecnico/estado_proyecto.md:12,106-107`
 |---|---|---|---|
 | Proyecto | `ggtov2` | `ggto-prod-txblvento2` | `RepoTecnico/entornos_globales.md:313`; `RepoTecnico/estado_proyecto.md:107` |
 | Servicio Cloud Run | `ggtov2-web` | `ggto-web` | `RepoTecnico/scripts/07_cloudrun_web.sh:6`; `RepoTecnico/entornos_globales.md:318` |
-| Imagen | `.../ggtov2/ggtov2-web/app:latest` | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v14` | `RepoTecnico/scripts/07_cloudrun_web.sh:7`; `RepoTecnico/estado_proyecto.md:124` |
-| Instancia de datos | `ggtov2-pg` (PostgreSQL 16, privada) | `vm-databases` (PostgreSQL 15.18, compartida) | `06_cloudsql_postgres.sh:7,25`; `RepoTecnico/entornos_globales.md:314` |
+| Imagen | `.../ggtov2/ggtov2-web/app:latest` | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` (revisión `ggto-web-00021-7gp`) | `RepoTecnico/scripts/07_cloudrun_web.sh:7`; verificado en vivo 02/12/2026 |
+| Instancia de datos | `ggtov2-pg` (PostgreSQL 16, privada) | `vm-databases` (PostgreSQL 16.15, por conector VPC `ggto-connector`); `ggto-db` = respaldo | `06_cloudsql_postgres.sh:7,25`; `RepoTecnico/estado_proyecto.md:7,13` |
 | Base / usuario | `ggtov2` / `ggtov2_app` | `ggtov2` / `ggtov2_app` (mismos nombres) | `RepoTecnico/scripts/10_usar_instancia_truekeate.sh:14-15` |
 | Buena parte de 04, 05, 06 | Ejecutables con `CREAR_RECURSOS=si` | **No ejecutados** por falta de facturación | `RepoTecnico/scripts/provision_all.sh:13-20`; `RepoTecnico/GGTOv2_GCP.md:208` |
 | SA de ejecución | `ggtov2-app@ggtov2…` | `ggto-web-sa@ggto-prod-txblvento2…` | `RepoTecnico/scripts/03_iam_cuentas_servicio.sh:5`; `RepoTecnico/entornos_globales.md:322` |

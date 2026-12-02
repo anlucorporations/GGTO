@@ -6,7 +6,7 @@
 | Workspace | `/home/dsh/workspace/CANTV_PDE` |
 | Carpeta técnica | `/home/dsh/workspace/CANTV_PDE/RepoTecnico` |
 | Infraestructura GCP | **Vigente (24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`. Cloud SQL `ggto-db` = respaldo. |
-| Fase | Producción vigente v106 (`ggto-web-00016-k2k`), ciclos D-121…D-168. |
+| Fase | Producción vigente v111 (`ggto-web-00021-7gp`), ciclos D-121…D-168. |
 | Estado | El §2 y siguientes conservan el estado **histórico** (2026-10-12). El estado actual está en `estado_proyecto.md` y en `DESPLEGUE_ggto-prod-txblvento2.md` / `DESPLEGUE_plataforma-vm-databases.md`. |
 
 > Este archivo registra **configuración, rutas, variables de entorno y comandos** importantes.
@@ -50,7 +50,7 @@ Variables relevantes de `.env.global` (entorno **MCC**, distinto de GGTOv2):
 
 ## 2. Infraestructura GCP del proyecto (GGTOv2)
 
-> **DESPLIEGUE VIGENTE (verificado 2026-11-24):** proyecto `ggto-prod-txblvento2` (nº 695669822281), región `europe-west1`, Cloud Run `ggto-web` imagen `ggto-web:v106` revisión `ggto-web-00016-k2k`, URL <https://ggto-web-695669822281.europe-west1.run.app>, SA `ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com`, bucket `gs://ggto-prod-txblvento-ggto-evidencias`. Base de datos viva: PostgreSQL 16.15 en `vm-databases` (`10.140.0.2:5432`), BD `ggtov2`, usuario `ggtov2_app`, vía conector VPC `ggto-connector`; 47 tablas según `/ready`. Cloud SQL `ggto-db` del proyecto queda como respaldo. 5 jobs de Scheduler `ENABLED` con `X-Mantenimiento-Token`.
+> **DESPLIEGUE VIGENTE (verificado 2026-12-01):** proyecto `ggto-prod-txblvento2` (nº 695669822281), región `europe-west1`, Cloud Run `ggto-web` imagen `ggto-web:v111` revisión `ggto-web-00021-7gp`, URL <https://ggto-web-695669822281.europe-west1.run.app>, SA `ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com`, bucket `gs://ggto-prod-txblvento-ggto-evidencias`. Base de datos viva: PostgreSQL 16.15 en `vm-databases` (`10.140.0.2:5432`), BD `ggtov2`, usuario `ggtov2_app`, vía conector VPC `ggto-connector`; 51 tablas según `/ready`. Cloud SQL `ggto-db` del proyecto queda como respaldo. 5 jobs de Scheduler `ENABLED` con `X-Mantenimiento-Token`.
 
 > **Estado histórico observado 2026-10-12:** el proyecto activo de gcloud es `ggto-prod-txblvento2`. El servicio desplegado es Cloud Run `ggto-web` en `europe-west1`, revisión `ggto-web-00039-g9n`, imagen `v24`, 100 % del tráfico y con `allUsers` en `roles/run.invoker`. Cloud SQL `vm-databases` (PostgreSQL 15, `europe-west1`) está `RUNNABLE`; los backups automáticos están deshabilitados. La tabla siguiente conserva identificadores planeados de la etapa inicial y no debe tratarse como descripción del despliegue actual.
 

@@ -179,6 +179,9 @@ export default function Ingesta() {
         { etiqueta: 'Filas de la central', valor: resumen.filas_central },
         { etiqueta: 'Casos nuevos', valor: resumen.casos_nuevos },
         { etiqueta: 'Duplicados', valor: resumen.casos_duplicados },
+        ...(resumen.casos_reactivados
+          ? [{ etiqueta: 'Reactivados (SACAS)', valor: resumen.casos_reactivados }]
+          : []),
         { etiqueta: 'Descartados', valor: resumen.casos_descartados },
         { etiqueta: 'Sectorizados', valor: resumen.sectorizados },
         { etiqueta: 'Sin sector', valor: resumen.sin_sector },

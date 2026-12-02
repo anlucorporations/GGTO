@@ -2,6 +2,21 @@
 
 Documentación completa del sistema GGTO (CANTV C.A., Central Francisco Salias).
 
+> **Actualización 2026-11-27:** revisión del conjunto completo tras el ciclo
+> `F3-TG-1/2/3` (asistente con IA en el grupo de Telegram) y el despliegue
+> `ggto-web:v111`. Los manuales de implantación, despliegue, operación,
+> diccionario, diagrama relacional y APK reflejan la autorización por `from.id`,
+> los nuevos endpoints `/api/v1/asistente/grupos`, las 4 tablas v2 y la APK
+> `1.15.26+51` publicada en `/apk/`. La edición HTML/PDF se regenera desde
+> `docs/Manuales/` con `docs/Manuales/_build/` (25 HTML y 25 PDF, 419 páginas,
+> verificación sin hallazgos) y se sincronizó en `app/web/public/manual/`.
+>
+> **Pendiente de publicación (30/11/2026):** la imagen `ggto-web:v110` con esta
+> Ayuda actualizada está construida en Artifact Registry, pero `gcloud run
+> services replace` fue rechazado con `BILLING_DISABLED` en el proyecto
+> `ggto-prod-txblvento2` (695669822281). Producción sigue sirviendo `v111`.
+> Para publicar: habilitar facturación en ese proyecto y repetir el replace.
+
 - **Manuales técnicos** (`RepoTecnico/Manuales/`): fieles al código real, con
   referencias `ruta:línea`, para el equipo de desarrollo y operación.
 - **Manuales literales** (`docs/Manuales/`): el mismo árbol, en lenguaje sencillo,

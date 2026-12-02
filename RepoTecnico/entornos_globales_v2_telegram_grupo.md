@@ -7,7 +7,7 @@
 
 | Componente | Valor |
 |---|---|
-| API / web GGTO | `https://ggto-web-695669822281.europe-west1.run.app` (Cloud Run `ggto-web:v106`, revisión `ggto-web-00016-k2k`) |
+| API / web GGTO | `https://ggto-web-695669822281.europe-west1.run.app` (Cloud Run `ggto-web:v111`, revisión `ggto-web-00021-7gp`) |
 | MCP GGTO | `{GGTO_API_URL}/api/v1/mcp` · 4 tools |
 | Motor asistente | `asistente-ggto` en vm-preview, `http://100.113.94.52:3004` (tailnet) |
 | Webhook Telegram actual | `https://vm-preview.tailb951ba.ts.net/telegram` → puerto 3004 |

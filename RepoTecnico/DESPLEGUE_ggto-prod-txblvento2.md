@@ -1,6 +1,8 @@
-# DESPLIEGUE GGTO en `ggto-prod-txblvento2` (GCP de TX Barlovento) — v106
+# DESPLIEGUE GGTO en `ggto-prod-txblvento2` (GCP de TX Barlovento) — v111
 
-> **Estado vigente verificado el 24/11/2026:** el servicio `ggto-web` sirve la imagen `ggto-web:v106` (revisión `ggto-web-00016-k2k`, 100 % del tráfico) desde `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web`. La BD ya no es la Cloud SQL de este proyecto: es **PostgreSQL 16.15 en la VM `vm-databases`** (`10.140.0.2:5432`, base `ggtov2`) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` queda como respaldo. Los valores del despliegue original de v101 se conservan más abajo como registro histórico.
+> **Estado vigente verificado el 02/12/2026:** el servicio `ggto-web` sirve la imagen `ggto-web:v111` (revisión `ggto-web-00021-7gp`, 100 % del tráfico) desde `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web`. La BD ya no es la Cloud SQL de este proyecto: es **PostgreSQL 16.15 en la VM `vm-databases`** (`10.140.0.2:5432`, base `ggtov2`) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` queda como respaldo. Los valores del despliegue original de v101 se conservan más abajo como registro histórico.
+
+> **Entrega `v111` (02/12/2026):** se publicó con `gcloud builds submit .\app --project ggto-prod-txblvento2 --tag europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` (Cloud Build **sí** funciona en este proyecto; build `3af178e7-ac32-4a0f-8a04-920c111a605d`, digest `sha256:f7ad021165839999860582627e3fa91d1ce98bfe9dda40dd634230918ac60237`) y `gcloud run services update ggto-web --image ...:v111`, que conserva toda la configuración previa. Incluye la reapertura automática en la ingesta (`casos_reactivados`, nota `devuelto por SACAS`). El tag `v110` existe en Artifact Registry pero **no está desplegado** y no contiene este cambio.
 
 **Fecha de ejecución original:** jueves 12/11/2026
 **Motivo:** el proyecto anterior `ggto-prod-txblvento` había quedado en estado
@@ -19,14 +21,14 @@ se desplegó en un proyecto nuevo y limpio.
 | Proyecto GCP | `ggto-prod-txblvento2` (nº **695669822281**) |
 | Cuenta de facturación | `01E9E1-5892F8-EC5643` (`Mi cuenta de facturación`, **OPEN**) |
 | Región | **europe-west1** |
-| Imagen (vigente) | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v106` |
+| Imagen (vigente) | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` |
 | Bucket de evidencias (env vigente) | `gs://ggto-prod-txblvento-ggto-evidencias` (existe también `gs://ggto-prod-txblvento2-ggto-evidencias`) |
 | Cuenta de servicio | `ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com` |
-| Revisión en tráfico | `ggto-web-00016-k2k` **al 100 %** |
+| Revisión en tráfico | `ggto-web-00021-7gp` **al 100 %** |
 | BD viva | PostgreSQL 16.15 en `vm-databases` — `10.140.0.2:5432`, base `ggtov2`, usuario `ggtov2_app` |
 | Conector VPC | `ggto-connector` (red `ggto-vpc`, egress `private-ranges-only`) |
-| Ciclo del código | v106 |
-| APK | **`1.15.25+50`** — base URL apuntando a la URL nueva |
+| Ciclo del código | v109 |
+| APK | **`1.15.26+51`** — verificado en vivo en `/apk/apk.json` (27/11/2026, 25 346 466 bytes, SHA-256 `06a15dd…8e0eb`) |
 
 ### 1.1 Registro de imágenes (cambio importante)
 
@@ -104,9 +106,9 @@ gcloud run deploy ggto-web \
 
 | Check | Resultado |
 |---|---|
-| `/version.json` | `{"version":"v101"}` |
+| `/version.json` | `{"version":"v111","fecha":"2026-12-02T00:07:43Z"}` (verificado 02/12/2026) |
 | `/health` | `{"status":"ok"}` |
-| `/ready` | `ready` · PostgreSQL 15.19 · 44 tablas · `almacenamiento: gcs` · `evidencias_ok: true` |
+| `/ready` | `ready` · base `ggtov2` · usuario `ggtov2_app` · PostgreSQL 16.15 · **51 tablas** · `almacenamiento: gcs` · `evidencias_ok: true` (verificado 02/12/2026) |
 | `/` y `/manual/` | HTTP 200 |
 | Login SUPER (`123456`) | JWT OK |
 | Tests | backend **127 passed** · APK **290 passed** |
@@ -123,7 +125,9 @@ gcloud run deploy ggto-web \
 | `ggto-alarmas-despacho` | `*/30 * * * *` | `/api/v1/mantenimiento/alarmas-despacho` |
 | `ggto-cierre-jornada` | `0 23 * * *` | `/api/v1/mantenimiento/cierre-jornada` |
 
-Los 5 quedaron `ENABLED`.
+Los 5 quedaron `ENABLED` (reconfirmado el 01/12/2026 con `gcloud scheduler jobs list --project=ggto-prod-txblvento2 --location=europe-west1`).
+
+> **Aclaración sobre `ggto-sql-check`:** el job citado en versiones anteriores de algunos manuales **no existe**. Se buscó sin resultado en los tres proyectos GCP (`ggto-prod-txblvento2`, `plataforma-txbarlovento` y `ggto-prod-txblvento`; en el segundo solo aparecen, además de los cinco jobs GGTO, `rwa-indexer-schedule`). La comprobación de esquema que se atribuía a ese job la hace `/ready` (51 tablas y evidencias GCS). Los manuales se han corregido para no describir un recurso inexistente.
 
 ## 6 · APK
 

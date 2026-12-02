@@ -1,5 +1,5 @@
 # Manual de Operación y Mantenimiento — GGTO
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 | Campo | Valor |
 |---|---|
@@ -7,8 +7,8 @@
 | Cliente | CANTV C.A. — Central Francisco Salias (Área 4) |
 | Alcance | Operación diaria, rutinas programadas, respaldo, mantenimiento, incidentes y continuidad |
 | Versión de la aplicación | `0.9.0` (`app/core/config.py:14`) |
-| Base de datos operativa | PostgreSQL 15.18, base `ggtov2`, usuario `ggtov2_app` (`RepoTecnico/entornos_globales.md:71-74`) |
-| Despliegue | Cloud Run `ggto-web`, región `europe-west1` (`RepoTecnico/estado_proyecto.md:294`) |
+| Base de datos operativa | PostgreSQL 16.15 en `vm-databases` (`10.140.0.2:5432`), base `ggtov2`, usuario `ggtov2_app`, vía conector VPC `ggto-connector`; **51 tablas** en `/ready` (`RepoTecnico/estado_proyecto.md:13`; verificado 27/11/2026) |
+| Despliegue | Cloud Run `ggto-web`, región `europe-west1`, imagen `ggto-web:v111`, revisión `ggto-web-00021-7gp` (verificado en vivo 02/12/2026 con `gcloud run services describe`) |
 
 > Este manual describe **la operación real verificada en el código y en los documentos del proyecto**.
 > Cuando una capacidad está prevista pero no implementada, se indica expresamente como
@@ -195,10 +195,13 @@ canales deberán estar configurados con su credencial para que el webhook/MCP at
 
 Telegram devuelve `PENDIENTE` mientras no exista `TELEGRAM_BOT_TOKEN`
 (`app/services/notificaciones.py:19-22`) y el correo mientras no exista `SMTP_HOST`
-(`app/services/notificaciones.py:39-42`). En producción **ninguno de los dos tiene credenciales
-todavía**, por lo que las notificaciones permanecen pendientes con su motivo
+(`app/services/notificaciones.py:39-42`). En la **API** ninguno de los dos tiene credenciales
+configuradas, por lo que las notificaciones permanecen pendientes con su motivo
 (`RepoTecnico/entornos_globales.md:190-191`). La bandeja se consulta en
-`GET /api/v1/notificaciones` (`app/api/routes_alertas.py:169-183`).
+`GET /api/v1/notificaciones` (`app/api/routes_alertas.py:169-183`). El **asistente** es una
+aplicación distinta con credenciales propias: su bot atiende el webhook y el grupo con los secretos
+`ggto-telegram-bot-token` / `ggto-telegram-webhook-secret` desde 27/11/2026
+(`asistente-ggto/DESPLIEGUE.md:109-152`); eso **no** habilita el envío del *outbox* de la API.
 
 ### Qué es automático y qué es manual según el código
 
@@ -216,6 +219,8 @@ todavía**, por lo que las notificaciones permanecen pendientes con su motivo
 | Cierre de sesiones, recordatorios de citas y alarmas de despacho | **Sí**, vía Cloud Scheduler | `app/api/routes_mantenimiento.py` |
 | Corte nocturno de la jornada | **Sí**, vía Cloud Scheduler a las **23:00** (D-160): los casos no atendidos —todo lo que no esté `CERRADO`, `CANCELADO` o `ENRUTADO`, conservando los citados su fecha de cita— vuelven a `PENDIENTE` y las masivas activas quedan sin cuadrilla | `app/services/jornada.py`; `POST /api/v1/mantenimiento/cierre-jornada`; job `ggto-cierre-jornada` |
 
+| Comprobación SQL del esquema | **Sí**, la hace `/ready` (51 tablas y evidencias en GCS); los cinco jobs `ENABLED` los programa `RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185` | Verificado en vivo 01/12/2026. El job `ggto-sql-check` citado antes **no existe** en ninguno de los tres proyectos GCP |
+
 > La plataforma **no incluye** `APScheduler`, `Celery`, tareas `BackgroundTasks` ni `lifespan`
 > con trabajos programados: una búsqueda en `app/` no encuentra ninguna de esas construcciones. Toda
 > rutina periódica que se necesite debe ejecutarse manualmente o resolverse con un servicio externo
@@ -227,6 +232,31 @@ todavía**, por lo que las notificaciones permanecen pendientes con su motivo
 > corte si una jornada quedó vencida sin cortar (DEC-MA-5 actualizada por D-160; el ADMIN ya no
 > dispara el cierre ni ejecuta el endpoint manual) (`app/services/jornada.py`,
 > `app/api/routes_despachos.py`).
+
+---
+
+## Asistente con IA en el grupo de Telegram
+
+Desde el 27/11/2026 el bot `@GGTOv2Testbot` atiende el grupo `GGTOv3-PDE` (`chat_id -5561202916`)
+además del chat directo de administración (`8589760242`). El motor `asistente-ggto` corre en
+`vm-preview`, consume la API `ggto-web:v111` y expone el webhook
+`https://vm-preview.tailb951ba.ts.net/telegram` con Tailscale Funnel restringido a `/telegram`
+(`asistente-ggto/DESPLIEGUE.md:66-95,132-145`).
+
+| Aspecto operativo | Comportamiento verificado | Referencia |
+|---|---|---|
+| Identidad | Autorización por `from.id` contra `asistente_grupo_miembro`, no por `chat.id`; un `from.id` no dado de alta se rechaza sin invocar al LLM | `asistente-ggto/server.js:474-496`; `asistente-ggto/DESPLIEGUE.md:145-152` |
+| Miembro dado de alta | `telegram_user_id=8589760242` → P00 `155541` (SUPERVISOR), grupo 1 | `asistente-ggto/DESPLIEGUE.md:145` |
+| Dedupe | Por `update_id` y `(chat_id, message_id)` antes de responder | `asistente-ggto/server.js:442-464` |
+| Privacidad | Plantillas de solo referencias (ID avería, ID pago, estado, sector); sin nombre, teléfono ni dirección | `asistente-ggto/DESPLIEGUE.md:142-144` |
+| Trazabilidad | Turnos `canal=TELEGRAM_GRUPO` con `id_grupo`, `mensaje_id` y `telegram_user_id`; `id_turno=15/16` verificados | `app/api/routes_asistente.py:60-86,192-227`; `asistente-ggto/DESPLIEGUE.md:147-152` |
+| Webhook | Fail-closed: 403 sin `secret_token`, 200 con cabecera válida; `pending_update_count=0` | `asistente-ggto/DESPLIEGUE.md:121-130` |
+| Actualizaciones | `/confirmar <id_pending>` solo para el solicitante o un gestor | `asistente-ggto/server.js:502-544` |
+
+> **Límite operativo (F3-TG-4):** los pendientes de `/confirmar` viven **en memoria** del proceso
+> (TTL 10 min), no en `asistente_pending_confirm`; si el contenedor se reinicia se pierden. Las
+> alertas al grupo (F3-TG-5) y la integración con la web (F3-TG-6) siguen sin implementar
+> (`asistente-ggto/DESPLIEGUE.md:154-156`; `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:60-96`).
 
 ---
 
@@ -430,8 +460,13 @@ Eventos que alimentan las alertas: `ingesta_completada` e `ingesta_fallida`
 > retención activos. La alerta de ingesta quedó en **23 h** porque Monitoring no admite más de
 > 23 h 30 min de ausencia; sin `ALERTA_EMAIL` las políticas no tienen canal de notificación.
 > El crash reporting remoto de la APK sigue pendiente de credenciales; el log local rotativo ya
-> está en `app_movil/lib/core/crash_log.dart` y la APK `1.15.17+42` se descarga desde
-> `/apk/ggto-tecnico.apk`.
+> está en `app_movil/lib/core/crash_log.dart`. La APK vigente es **`1.15.26+51`**
+> (`app_movil/pubspec.yaml:5`, `app_movil/lib/core/constants.dart:18`), servida en
+> `/apk/ggto-tecnico.apk` con SHA-256
+> **25 346 466 bytes** y SHA-256
+> `06a15dd2045b52d642446b313a8cdc8ba49d3a6a8d4fd5b35e5258a23188e0eb`
+> (`app/web/public/apk/apk.json:5-9`; verificado en el servicio desplegado 27/11/2026; la APK
+> `1.15.17+42` de v80 es histórica).
 
 ---
 
@@ -541,7 +576,8 @@ los documentos del proyecto:
 | 1 | Crear el `.env.ggto` del proyecto, separado del entorno de MCC | `RepoTecnico/entornos_globales.md:275` |
 | 2 | Disponer de cliente `psql` y/o dependencia de pruebas | `RepoTecnico/entornos_globales.md:276` |
 | 3 | Desbloquear la facturación GCP para `compute`, `run`, `secretmanager` y Cloud SQL propio | `RepoTecnico/entornos_globales.md:277-278` |
-| 4 | Configurar las credenciales reales de Telegram, correo y MCP | `RepoTecnico/entornos_globales.md:279-280` |
+| 4 | Credenciales de mensajería: bot del asistente configurado (27/11/2026, `asistente-ggto/DESPLIEGUE.md:109-130`); correo SMTP y credenciales de la API pendientes | `RepoTecnico/entornos_globales.md:279-280` |
+| 4b | Persistir los pendientes de `/confirmar` en `asistente_pending_confirm` y completar F3-TG-5/6/7 | `RepoTecnico/plan_desarrollo_telegram_grupo_v2.md:60-109` |
 | 5 | Habilitar backups/PITR/protección de borrado **antes de datos reales** | `RepoTecnico/entornos_globales.md:281` |
 | 6 | Restringir el acceso público del servicio con PII real | `RepoTecnico/pruebas/informe_fase4.md:112-113` |
 | 7 | Firmar el contrato de interfaz del CSV con CANTV | `RepoTecnico/pruebas/informe_fase4.md:111` |

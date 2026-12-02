@@ -73,6 +73,62 @@ def test_ingesta_inserta_y_deduplica(client, admin_token, db_session):
     assert db_session.scalar(select(func.count()).select_from(Caso)) == FILAS_CENTRAL
 
 
+def test_ingesta_devuelve_a_pendiente_los_casos_cerrados_por_sacas(
+    client, admin_token, db_session
+):
+    """Un id_averia cerrado que reaparece en el archivo vuelve a PENDIENTE.
+
+    La reactivación va por `resolucion.registrar_estado` (D-120), así que deja su
+    renglón en `caso_estado_hist` con el motivo «devuelto por SACAS». El preview
+    solo la cuenta: no escribe.
+    """
+    from app.models import CasoEstadoHist
+
+    assert _subir(client, admin_token["admin"]).status_code == 201
+    caso = db_session.scalar(select(Caso).order_by(Caso.id_caso).limit(1))
+    assert caso is not None
+
+    cerrado = client.post(
+        f"/api/v1/casos/{caso.id_caso}/cierre",
+        json={
+            "modo": "IVR",
+            "descripcion": "reparado en el fat",
+            "evidencias": [],
+        },
+        headers=admin_token["admin"],
+    )
+    assert cerrado.status_code == 200, cerrado.text
+
+    # El preview anuncia la reactivación pero no toca la BD.
+    previo = _subir(client, admin_token["admin"], "/api/v1/ingesta/preview")
+    assert previo.status_code == 200, previo.text
+    assert previo.json()["casos_reactivados"] == 1
+    db_session.expire_all()
+    assert db_session.get(Caso, caso.id_caso).estado_actual == "CERRADO"
+
+    # La carga sí reactiva (sin insertar un duplicado).
+    segunda = _subir(client, admin_token["admin"])
+    assert segunda.status_code == 201, segunda.text
+    cuerpo = segunda.json()
+    assert cuerpo["casos_nuevos"] == 0
+    assert cuerpo["casos_duplicados"] == FILAS_CENTRAL
+    assert cuerpo["casos_reactivados"] == 1
+
+    db_session.expire_all()
+    assert db_session.get(Caso, caso.id_caso).estado_actual == "PENDIENTE"
+    historial = db_session.scalars(
+        select(CasoEstadoHist)
+        .where(CasoEstadoHist.id_caso == caso.id_caso)
+        .order_by(CasoEstadoHist.id_hist)
+    ).all()
+    assert any(
+        h.estado_anterior == "CERRADO"
+        and h.estado_nuevo == "PENDIENTE"
+        and h.motivo == "devuelto por SACAS"
+        for h in historial
+    )
+
+
 def test_ingesta_registra_el_lote(client, admin_token, db_session):
     r = _subir(client, admin_token["admin"])
     id_lote = r.json()["id_lote"]

@@ -1,6 +1,6 @@
 # DESPLIEGUE GGTO con BD en `vm-databases` — BD vigente, Cloud Run retirado
 
-> **Estado vigente verificado el 24/11/2026:** la **base sigue siendo la de este documento** (PostgreSQL 16.15 en `vm-databases`, `10.140.0.2:5432`, base `ggtov2`). El **Cloud Run de `plataforma-txbarlovento`** (`ggto-web-695669822281…`) fue retirado: la web/API vigente es `ggto-web` en **`ggto-prod-txblvento2`** (<https://ggto-web-695669822281.europe-west1.run.app>, imagen `:v106`), conectada a esta BD mediante el conector VPC `ggto-connector`. La tabla siguiente conserva el despliegue original como registro histórico.
+> **Estado vigente verificado el 01/12/2026:** la **base sigue siendo la de este documento** (PostgreSQL 16.15 en `vm-databases`, `10.140.0.2:5432`, base `ggtov2`). El **Cloud Run de `plataforma-txbarlovento`** (`ggto-web-695669822281…`) fue retirado: la web/API vigente es `ggto-web` en **`ggto-prod-txblvento2`** (<https://ggto-web-695669822281.europe-west1.run.app>, imagen `:v111`), conectada a esta BD mediante el conector VPC `ggto-connector`. La tabla siguiente conserva el despliegue original como registro histórico.
 
 **Fecha de ejecución original:** jueves 12/11/2026 (noche)
 **Motivo:** indicación del usuario de usar **la BD del servicio de
@@ -16,11 +16,11 @@
 | Proyecto GCP del Cloud Run (vigente) | `ggto-prod-txblvento2` (nº **695669822281**) |
 | Proyecto GCP de la BD (vigente) | `plataforma-txbarlovento` (nº **695669822281**) |
 | Región | **europe-west1** |
-| Imagen (vigente) | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v106` |
+| Imagen (vigente) | `europe-west1-docker.pkg.dev/ggto-prod-txblvento2/ggto/ggto-web:v111` |
 | Bucket de evidencias (env vigente) | `gs://ggto-prod-txblvento-ggto-evidencias` |
 | Cuenta de servicio (vigente) | `ggto-web-sa@ggto-prod-txblvento2.iam.gserviceaccount.com` |
-| Revisión (vigente) | `ggto-web-00016-k2k` (100 % del tráfico) |
-| APK | **`1.15.25+50`** |
+| Revisión (vigente) | `ggto-web-00021-7gp` (100 % del tráfico) |
+| APK | **`1.15.26+51`** |
 
 ## 2 · Base de datos (en la VM, no Cloud SQL)
 

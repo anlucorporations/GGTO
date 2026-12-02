@@ -1,5 +1,5 @@
 # Manual de Entornos y Variables — GGTO (CANTV, Central Francisco Salias / Área 4)
-> **DESPLIEGUE VIGENTE (verificado 24/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v106`; BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`; Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED`. **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
+> **DESPLIEGUE VIGENTE (verificado 27/11/2026):** Cloud Run `ggto-web` en `ggto-prod-txblvento2` (europe-west1), <https://ggto-web-695669822281.europe-west1.run.app>, imagen `ggto-web:v111` (verificado en vivo 02/12/2026 con `gcloud run services describe`; revisión `ggto-web-00021-7gp`; `v108` documentado en `asistente-ggto/DESPLIEGUE.md:139`); BD `ggtov2` en PostgreSQL 16.15 de `vm-databases` (10.140.0.2:5432) vía conector VPC `ggto-connector`, **51 tablas** informadas por `/ready` (verificado en vivo 02/12/2026); Cloud SQL `ggto-db` = respaldo. 5 jobs de Scheduler `ENABLED` (`RepoTecnico/scripts/11_desplegar_ggto_web.sh:180-185`); la mención a un job `ggto-sql-check` en versiones anteriores era **incorrecta**: no existe en GCP (verificado 01/12/2026 con `gcloud scheduler jobs list` en los tres proyectos). Asistente `asistente-ggto` recreado en `vm-preview` con los secretos de Secret Manager `ggto-telegram-bot-token` y `ggto-telegram-webhook-secret`; webhook `https://vm-preview.tailb951ba.ts.net/telegram` activo, fail-closed y con 0 pendientes (`asistente-ggto/DESPLIEGUE.md:109-130`); grupo `GGTOv3-PDE` operativo (`:132-152`). APK `1.15.26+51` (`app_movil/pubspec.yaml:5`). **El resto de este archivo es histórico/previsto y no describe el despliegue actual.**
 
 Este manual describe los entornos en los que se ejecuta la plataforma **GGTO**, el inventario
 completo de variables de configuración de la aplicación y el gobierno de los secretos. Todas
@@ -56,9 +56,13 @@ Es el entorno donde corre el servicio **Cloud Run `ggto-web`**, desplegado tempo
 proyecto `ggto-prod-txblvento2` y región `europe-west1`
 (`RepoTecnico/entornos_globales.md:317-319`). En producción:
 
-- El servicio se conecta a la base mediante el socket de Cloud SQL:
-  `DB_HOST=/cloudsql/ggto-prod-txblvento2:europe-west1:ggto-db`
-  (`RepoTecnico/entornos_globales.md:374`).
+- El servicio se conecta a la base viva por **TCP al conector VPC `ggto-connector`**:
+  `DB_HOST=10.140.0.2`, `DB_PORT=5432`, base `ggtov2`, usuario `ggtov2_app`, con SSL desactivado
+  en el tramo (`RepoTecnico/estado_proyecto.md:13`;
+  `RepoTecnico/scripts/11_desplegar_ggto_web.sh:7-8,28-32`). `/ready` informa **51 tablas**
+  (verificado en vivo 02/12/2026) y PostgreSQL 16.15 (`RepoTecnico/estado_proyecto.md:13`). La
+  instancia Cloud SQL `ggto-db` queda como respaldo; el socket `/cloudsql/...` descrito en
+  `RepoTecnico/entornos_globales.md:374` corresponde al diseño histórico.
 - El valor de `APP_ENV` en la revisión desplegada es **pendiente de confirmar**: el script
   `RepoTecnico/scripts/07_cloudrun_web.sh:16-21` solo declara `DB_USER`, `DB_NAME`, `DB_HOST` y
   `SECRET_KEY`; no incluye `APP_ENV`. La documentación del servicio desplegado indica que
@@ -213,7 +217,8 @@ confirmar**.
 
 | Variable | Valor previsto | Observación |
 |---|---|---|
-| `TELEGRAM_BOT_TOKEN` | `<Secret Manager>` | Nombre del secreto **pendiente de confirmar** |
+| `TELEGRAM_BOT_TOKEN` | `<Secret Manager>` | Para el asistente: secreto **`ggto-telegram-bot-token`** de `plataforma-txbarlovento` (`RepoTecnico/estado_proyecto.md:9`); para la API sigue sin configurarse |
+| `TELEGRAM_SECRET` | `<Secret Manager>` | `secret_token` del webhook: **`ggto-telegram-webhook-secret`** (`RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:109-130`) |
 | `TELEGRAM_CHAT_ID_CENTRAL` | vacío | Destino de alertas |
 | `SMTP_HOST` | `smtp.sendgrid.net` (alternativa `smtp.gmail.com`) | `RepoTecnico/entornos_globales.md:172` |
 | `SMTP_PORT` | `587` | `RepoTecnico/entornos_globales.md:173` |
@@ -223,9 +228,13 @@ confirmar**.
 | `WHATSAPP_API_URL` | reservado para la 3.ª versión | **WhatsApp no existe en la v1** (`RepoTecnico/entornos_globales.md:177`) |
 
 En la v1 los canales son **Telegram, correo (SMTP) y MCP**; WhatsApp está diferido a la v3
-(`RepoTecnico/entornos_globales.md:169`). A la fecha del levantamiento, Telegram y correo
-**no tienen credenciales en producción**, por lo que el *outbox* deja las notificaciones en
-estado `PENDIENTE` en lugar de perderlas (`RepoTecnico/entornos_globales.md:189-191`).
+(`RepoTecnico/entornos_globales.md:169`). En la **API**, el *outbox* deja las notificaciones en
+estado `PENDIENTE` en lugar de perderlas cuando el canal no tiene credenciales
+(`RepoTecnico/entornos_globales.md:189-191`). En el **asistente `asistente-ggto`** (app aparte en
+`vm-preview`), Telegram sí quedó configurado el 27/11/2026: bot `@GGTOv2Testbot`, webhook
+`https://vm-preview.tailb951ba.ts.net/telegram` con `secret_token` vigente, fail-closed (403 sin
+cabecera) y 0 actualizaciones pendientes (`asistente-ggto/DESPLIEGUE.md:87,109-130`). SMTP y el MCP
+de la API siguen pendientes de credenciales.
 
 ### MCP
 
@@ -315,14 +324,23 @@ secretos, solo se referencian por nombre en Secret Manager"
 (`RepoTecnico/entornos_globales.md:12-13`). Este manual respeta esa regla: solo se nombran
 secretos, jamás sus valores.
 
-### Secret Manager (ggtov2-db-password, ggto-secret-key, ggtov2-app-secret-key)
+### Secret Manager (vigentes y previstos)
 
 | Secreto | Proyecto | Función | Evidencia |
 |---|---|---|---|
 | `ggtov2-db-password` | `ggto-prod-txblvento2` | Contraseña del usuario `ggtov2_app` | `RepoTecnico/entornos_globales.md:74`; creado por `RepoTecnico/scripts/10_usar_instancia_truekeate.sh:26-35` |
 | `ggtov2-db-connection` | `ggto-prod-txblvento2` | Nombre de conexión de la instancia | `RepoTecnico/entornos_globales.md:75`; creado por `RepoTecnico/scripts/10_usar_instancia_truekeate.sh:38-46` |
-| `ggto-secret-key` | `ggto-prod-txblvento2` | Clave de firma de JWT usada por el servicio desplegado | `RepoTecnico/entornos_globales.md:322` |
+| `ggto-secret-key` | `ggto-prod-txblvento2` | Clave de firma de JWT usada por el servicio desplegado | `RepoTecnico/entornos_globales.md:322`; `RepoTecnico/estado_proyecto.md:13` |
+| `ggto-mantenimiento-token` | `ggto-prod-txblvento2` | Token `X-Mantenimiento-Token` de los jobs de Scheduler | `RepoTecnico/estado_proyecto.md:13`; `RepoTecnico/scripts/11_desplegar_ggto_web.sh:87-96` |
+| `ggto-telegram-bot-token` | `plataforma-txbarlovento` | Token del bot `@GGTOv2Testbot` del asistente | `RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:109-119` |
+| `ggto-telegram-webhook-secret` | `plataforma-txbarlovento` | `secret_token` del webhook `/telegram` (fail-closed) | `RepoTecnico/estado_proyecto.md:9`; `asistente-ggto/DESPLIEGUE.md:66-95,109-130` |
+| `openrouter-key-2` | `plataforma-txbarlovento` | Clave de OpenRouter válida del asistente (la `openrouter-key-1` responde 401) | `asistente-ggto/DESPLIEGUE.md:15-16,36-40` |
+| `opcode-gateway-api-key` | `plataforma-txbarlovento` | Credencial del Gateway OpenCode (`GATEWAY_AUTH_KEY`) | `asistente-ggto/DESPLIEGUE.md:50-56`; `asistente-ggto/docker-compose.yml:16-17` |
 | `ggtov2-app-secret-key` | `ggtov2` (previsto) | Clave de firma prevista para el proyecto GGTOv2 | `RepoTecnico/scripts/04_secretos_kms.sh:45`; referenciada por `RepoTecnico/scripts/07_cloudrun_web.sh:20` |
+
+Los secretos del asistente se entregan al contenedor por un `env_file` root-only
+(`/etc/secure/asistente-ggto.env`, 0400) y por *docker secrets*; nunca se versionan
+(`asistente-ggto/DESPLIEGUE.md:3-7,33-56`; `asistente-ggto/docker-compose.yml:2,35-36`).
 
 El script de secretos planificado crea, además, `ggtov2-db-root-password` y
 `ggtov2-django-secret-key` y otorga `roles/secretmanager.secretAccessor` a las cuentas de
@@ -429,7 +447,7 @@ Su estado se contrasta así:
 | 2 | Crear `.env.ggto` propio del proyecto | ⏳ Pendiente: hoy solo existe el `.env.global` de MCC (`entornos_globales.md:275,45-47`) |
 | 3 | Cliente PostgreSQL `psql` y/o dependencias `psycopg2`/`asyncpg` | ⏳ Parcial: `psycopg2-binary` está en `app/requirements.txt:4`; `run_e2e.sh` busca `psql` en `$HOME/bin/psql` con reserva al `PATH` (`RepoTecnico/pruebas/run_e2e.sh:44-46`) |
 | 4 | Liberar cupo de facturación GCP | ❌ Pendiente: `billingEnabled: false` por cupo de 5 proyectos agotado (`entornos_globales.md:277-278,364`) |
-| 5 | Credenciales de mensajería (Telegram, correo, MCP) | ❌ Pendiente: sin ellas el *outbox* deja las notificaciones en `PENDIENTE` (`entornos_globales.md:279-280,189-191`) |
+| 5 | Credenciales de mensajería (Telegram, correo, MCP) | ⏳ Parcial: el bot del asistente tiene token y `secret_token` vigentes desde 27/11/2026 (`asistente-ggto/DESPLIEGUE.md:109-130`); SMTP y los canales de la API siguen pendientes, y sin ellos el *outbox* deja las notificaciones en `PENDIENTE` (`entornos_globales.md:279-280,189-191`) |
 | 6 | Backups/PITR/protección de borrado antes de datos reales | ❌ Pendiente: riesgo aceptado **D-26** (`RepoTecnico/entornos_globales.md:281`; `RepoTecnico/estado_proyecto.md:90`) |
 
 Observaciones adicionales sobre el inventario:

@@ -346,6 +346,7 @@ export interface ResumenIngesta {
   filas_central: number;
   casos_nuevos: number;
   casos_duplicados: number;
+  casos_reactivados?: number;
   casos_descartados: number;
   sectorizados: number;
   sin_sector: number;

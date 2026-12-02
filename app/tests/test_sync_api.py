@@ -574,13 +574,14 @@ def test_carga_cierre_con_resultado_de_campo(client, entorno_sync):
     assert caso["estado_actual"] == "CERRADO"
 
 
-def test_carga_cierre_sin_modo_se_rechaza(client, entorno_sync, db_session):
-    """D-121 · H-03: un cierre sin método del catálogo ya no se acepta en silencio.
+def test_carga_cierre_sin_modo_usa_ivr(client, entorno_sync, db_session):
+    """La cola offline puede traer el cierre sin `modo`: se normaliza a IVR.
 
-    Antes se escribía la actividad con `id_metodo` NULL y el caso quedaba cerrado
-    sin trazabilidad del modo (IVR/COS/SACAS).
+    Antes se rechazaba con «El modo de cierre  no está en el catálogo» y el caso
+    nunca se actualizaba. D-121/H-03 se cumple porque la actividad siempre lleva
+    un `id_metodo` del catálogo, no porque falte el campo.
     """
-    from app.models import Actividad, Caso
+    from app.models import Actividad, Caso, CatalogoMetodo
 
     id_caso = entorno_sync["c_a"]["id_caso"]
     r = client.post(f"{SYNC}/carga",
@@ -589,15 +590,18 @@ def test_carga_cierre_sin_modo_se_rechaza(client, entorno_sync, db_session):
                         reporte_corto="Cierre sin modo")], "estados": []},
                     headers=entorno_sync["tecnico"])
     assert r.status_code == 200, r.text
-    assert r.json()["aceptadas"] == 0, r.json()
-    assert r.json()["rechazadas"] == 1, r.json()
+    assert r.json()["aceptadas"] == 1, r.json()
+    assert r.json()["rechazadas"] == 0, r.json()
 
     db_session.expire_all()
     caso = db_session.get(Caso, id_caso)
-    assert caso is not None and caso.estado_actual != "CERRADO"
-    assert db_session.scalar(
+    assert caso is not None and caso.estado_actual == "CERRADO"
+    actividad = db_session.scalar(
         select(Actividad).where(Actividad.id_caso == id_caso, Actividad.tipo == "CIERRE")
-    ) is None
+    )
+    assert actividad is not None
+    metodo = db_session.get(CatalogoMetodo, actividad.id_metodo)
+    assert metodo is not None and metodo.codigo == "IVR"
 
 
 def test_carga_cierre_resuelve_el_modo(client, entorno_sync, db_session):
